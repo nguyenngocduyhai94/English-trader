@@ -25,6 +25,7 @@ export function freshState(name) {
     streak: { count: 0, last: null },
     bag: {},                // hàng hóa: id -> { qty, cost }
     totals: { profit: 0, games: 0 },
+    biz: {}, souvenirs: [], freezes: 0, hints: 3, read: {},
   };
 }
 
@@ -32,7 +33,7 @@ let state = null;
 
 export function load() {
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
-  if (state) rollDay();
+  if (state) { migrate(); rollDay(); }
   return state;
 }
 export function get() { return state; }
@@ -40,13 +41,28 @@ export function set(s) { state = s; save(); }
 export function save() { if (state) localStorage.setItem(KEY, JSON.stringify(state)); }
 export function reset() { localStorage.removeItem(KEY); state = null; }
 
+// Bổ sung trường mới cho tiến độ cũ
+function migrate() {
+  state.biz = state.biz || {}; state.souvenirs = state.souvenirs || [];
+  state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {};
+}
+
 // Sang ngày mới thì làm mới nhiệm vụ ngày; mất chuỗi nếu bỏ quá 1 ngày
 export function rollDay() {
   const t = todayStr();
   if (state.daily.date !== t) state.daily = { date: t, learned: 0, reviewed: 0, seconds: 0, done: false };
   if (state.streak.last) {
     const gap = Math.round((startOfDay(Date.now()) - startOfDay(new Date(state.streak.last + 'T00:00:00').getTime())) / DAY);
-    if (gap > 1) state.streak.count = 0;
+    if (gap > 1) {
+      const missed = gap - 1;
+      if (state.freezes >= missed && state.streak.count > 0) {
+        // dùng vé nghỉ phép để giữ chuỗi
+        state.freezes -= missed;
+        const y = new Date(); y.setDate(y.getDate() - 1);
+        state.streak.last = todayStr(y);
+        state.freezeUsed = missed;
+      } else state.streak.count = 0;
+    }
   }
 }
 
@@ -96,5 +112,5 @@ export function exportCode() {
 export function importCode(code) {
   const s = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
   if (!s || s.v !== 1 || !s.items) throw new Error('Mã không hợp lệ');
-  state = s; rollDay(); save();
+  state = s; migrate(); rollDay(); save();
 }

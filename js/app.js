@@ -1,12 +1,13 @@
 import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS, ROUTE, ITEM_CITY } from './data.js';
 import { SIGHTS, DISHES, TASTE_WORDS, REQUESTS } from './travel.js';
+import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
 import * as S from './store.js';
 import { speak, canSpeak } from './speech.js';
 
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -66,10 +67,11 @@ function checkMission() {
   if (d.done) return;
   if (d.learned >= dailyTarget() && S.dueIds().length === 0 && d.seconds >= DAILY_SECONDS) {
     d.done = true;
-    s.coins += 100;
+    const inc = dailyIncome();
+    s.coins += 100 + inc;
     if (s.streak.last !== d.date) { s.streak.count += 1; s.streak.last = d.date; }
     S.save();
-    toast(`🎉 Xong nhiệm vụ ngày! +100 xu · Chuỗi ${s.streak.count} ngày`);
+    toast(`🎉 Xong nhiệm vụ ngày! +100 xu${inc ? ` · Lãi đầu tư +${fmt(inc)}` : ''} · Chuỗi ${s.streak.count} ngày`);
   }
 }
 
@@ -194,13 +196,24 @@ function allIds() {
 }
 
 function questionHtml(q, answered) {
+  const canHint = answered == null && !q.hinted && q.opts.length >= 4 && st().hints > 0;
   return `
     <div class="card q">${q.prompt}</div>
     <div class="opts">${q.opts.map((o, i) => {
       let cls = '';
       if (answered != null) { if (o.ok) cls = 'ok'; else if (i === answered) cls = 'bad'; else cls = 'dim'; }
-      return `<button class="opt ${cls}" data-ans="${i}" ${answered != null ? 'disabled' : ''}>${esc(o.text)}</button>`;
-    }).join('')}</div>`;
+      if (q.hidden && q.hidden.includes(i) && answered == null) cls = 'gone';
+      return `<button class="opt ${cls}" data-ans="${i}" ${answered != null || cls === 'gone' ? 'disabled' : ''}>${esc(o.text)}</button>`;
+    }).join('')}</div>
+    ${canHint ? `<button class="hint-btn" data-act="hint">💡 Gợi ý: loại 2 đáp án sai (còn ${st().hints})</button>` : ''}`;
+}
+
+function currentQ() {
+  if (sheet && sheet.q && screen === 'market') return sheet.q;
+  if (screen === 'lesson' && ctx.quiz) return ctx.quiz.list[ctx.quiz.idx];
+  if (screen === 'tprac') return ctx.list[ctx.idx];
+  if (screen === 'review' || screen === 'game') return ctx.q;
+  return null;
 }
 
 // ================= Màn hình: Chào mừng =================
@@ -227,6 +240,7 @@ function installHint() {
 // ================= Màn hình: Thành phố =================
 function renderHome() {
   const s = st(), d = s.daily;
+  if (s.freezeUsed) { const used = s.freezeUsed, cnt = s.streak.count; setTimeout(() => toast(`🧊 Đã dùng ${used} vé nghỉ phép để giữ chuỗi ${cnt} ngày!`), 300); delete s.freezeUsed; S.save(); }
   const city = CITIES.find((c) => c.id === s.city);
   const due = S.dueIds().length;
   const target = dailyTarget();
@@ -240,6 +254,8 @@ function renderHome() {
     { go: 'sights', icon: '📸', name: 'Ngắm cảnh', sub: 'Địa danh nổi tiếng' },
     { go: 'market', icon: '🛒', name: 'Chợ', sub: 'Mua rẻ, bán đắt' },
     { go: 'games', icon: '🎲', name: 'Khu vui chơi', sub: 'Mini game ôn từ' },
+    { go: 'invest', icon: '💼', name: 'Đầu tư', sub: dailyIncome() ? `Lãi ${fmt(dailyIncome())} 🪙/ngày` : 'Mua cơ sở kinh doanh' },
+    { go: 'gifts', icon: '🎁', name: 'Tiệm quà', sub: 'Quà lưu niệm & vật phẩm' },
     { go: 'airport', icon: '✈️', name: 'Sân bay', sub: 'Mua vé đi thành phố mới' },
     { soon: 'Giai đoạn 2: "Visa giọng nói" chấm phát âm từng âm.', icon: '🛂', name: 'Hải quan', sub: 'Sắp có' },
     { soon: 'Giai đoạn 2: nói chuyện với đối tác bằng AI, sửa lỗi cuối cảnh.', icon: '🤝', name: 'Đối tác', sub: 'Sắp có' },
@@ -255,6 +271,7 @@ function renderHome() {
         ${step(due === 0, `Ôn thẻ đến hạn: <b>${due ? 'còn ' + due : 'xong'}</b>`)}
         ${step(d.seconds >= DAILY_SECONDS, `Thời gian học: <b>${Math.min(mins, 10)}/10 phút</b>`)}
       </ul>
+      ${dailyIncome() ? `<p class="meta">💼 Xong nhiệm vụ nhận thêm lãi đầu tư <b>+${fmt(dailyIncome())} 🪙</b></p>` : ''}
       <div class="bar"><i id="timebar" style="width:${Math.min(100, (d.seconds / DAILY_SECONDS) * 100)}%"></i></div>
     </section>
     <h3 class="section-title">${city.flag} ${city.name} <small>${esc(city.blurb)}</small></h3>
@@ -704,6 +721,10 @@ function renderProfile() {
       <div class="card"><b>${S.solidCount('w:')}</b><small>từ nhớ chắc</small></div>
       <div class="card"><b>${s.streak.count}</b><small>ngày liên tiếp</small></div>
       <div class="card"><b>${fmt(s.totals.profit)}</b><small>xu lời buôn bán</small></div>
+      <div class="card"><b>${Object.keys(s.biz).length}</b><small>cơ sở kinh doanh</small></div>
+      <div class="card"><b>${s.souvenirs.length}/${allSouvenirs().length}</b><small>quà sưu tập</small></div>
+      <div class="card"><b>${s.freezes}</b><small>vé nghỉ phép 🧊</small></div>
+      <div class="card"><b>${s.hints}</b><small>lượt gợi ý 💡</small></div>
     </div>
     <div class="card">
       <h3>🔊 Thử giọng đọc</h3>
@@ -726,7 +747,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.2 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.3 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -941,12 +962,101 @@ function renderTravelPractice() {
   </main>`;
 }
 
+
+// ================= Đầu tư =================
+function allBiz() { return Object.values(BUSINESSES).flat(); }
+function dailyIncome() { const b = st().biz || {}; return allBiz().filter((x) => b[x.id]).reduce((a, x) => a + x.income, 0); }
+
+function renderInvest() {
+  const s = st(), c = cityOf();
+  const here = BUSINESSES[c.id] || [];
+  const owned = allBiz().filter((x) => s.biz[x.id]);
+  return `${header()}${backbar('Đầu tư ở ' + c.name)}
+    <main class="page">
+      <div class="card hint">💼 Mua cơ sở kinh doanh để nhận <b>lãi mỗi ngày</b>. Lãi chỉ trả vào ngày bạn <b>hoàn thành nhiệm vụ ngày</b>, nên học đều mới giàu!<br>
+        Tổng lãi hiện tại: <b>${fmt(dailyIncome())} 🪙/ngày</b></div>
+      ${here.map((b) => {
+        const has = s.biz[b.id];
+        const days = Math.ceil(b.cost / b.income);
+        return `<div class="card good">
+          <div class="row"><div class="gname"><span class="icon">${b.icon}</span><div><b>${esc(b.name)}</b><small>${esc(b.en)} ${speakBtn(b.en)}</small></div></div>
+            <div class="price"><b>+${b.income} 🪙/ngày</b><span class="tag">hoàn vốn ~${days} ngày</span></div></div>
+          <div class="example"><div class="en">${esc(b.say[0])} ${speakBtn(b.say[0])}</div><div class="vi">${esc(b.say[1])}</div></div>
+          ${has ? '<span class="tag good">✅ Đã sở hữu</span>' : `<button class="btn primary" data-buybiz="${b.id}" ${s.coins >= b.cost ? '' : 'disabled'}>Đầu tư ${fmt(b.cost)} 🪙</button>`}
+        </div>`;
+      }).join('')}
+      ${owned.length ? `<h3 class="section-title">Tài sản của bạn <small>${owned.length} cơ sở</small></h3>
+        <div class="list">${owned.map((b) => `<div class="dict"><b>${b.icon}</b><span>${esc(b.name)}</span><i>+${b.income}/ngày</i></div>`).join('')}</div>` : ''}
+      <p class="meta center">Từ hay dùng: invest (đầu tư), investment (khoản đầu tư), profit (lợi nhuận), income /ˈɪn.kʌm/ (thu nhập).</p>
+    </main>`;
+}
+
+// ================= Tiệm quà: quà lưu niệm & vật phẩm =================
+function allSouvenirs() { return Object.values(SOUVENIRS).flat(); }
+
+function renderGifts() {
+  const s = st(), c = cityOf();
+  const tab = ctx.tab || 'souvenir';
+  const tabs = `<div class="seg"><button class="${tab === 'souvenir' ? 'on' : ''}" data-tab="souvenir">🎁 Quà & truyện</button><button class="${tab === 'items' ? 'on' : ''}" data-tab="items">🧰 Vật phẩm</button></div>`;
+  let body = '';
+  if (tab === 'souvenir') {
+    const list = SOUVENIRS[c.id] || [];
+    body = `<p class="note">Mỗi món quà mở một <b>truyện ngắn tiếng Anh</b> về ${c.name}: đọc, nghe từng câu, trả lời đúng câu hỏi được thưởng +20 🪙.</p>
+      ${list.map((g) => {
+        const has = s.souvenirs.includes(g.id);
+        return `<div class="card good">
+          <div class="row"><div class="gname"><span class="icon">${g.icon}</span><div><b>${esc(g.name)}</b><small>📖 ${esc(g.title)}</small></div></div>
+            ${has ? (s.read[g.id] ? '<span class="tag good">✅ Đã đọc</span>' : '<span class="tag hot">Chưa đọc</span>') : `<b>${fmt(g.cost)} 🪙</b>`}</div>
+          ${has ? `<button class="btn primary" data-story="${c.id}:${g.id}">Đọc truyện</button>` : `<button class="btn" data-buygift="${g.id}" ${s.coins >= g.cost ? '' : 'disabled'}>Mua quà</button>`}
+        </div>`;
+      }).join('')}
+      <p class="meta center">Bộ sưu tập: <b>${s.souvenirs.length}/${allSouvenirs().length}</b> món từ 5 thành phố</p>`;
+  } else {
+    body = Object.entries(ITEMS).map(([k, it]) => {
+      const have = k === 'freeze' ? s.freezes : s.hints;
+      const full = k === 'freeze' && s.freezes >= it.max;
+      return `<div class="card good">
+        <div class="row"><div class="gname"><span class="icon">${it.icon}</span><div><b>${esc(it.name)}</b><small>Đang có: ${have}</small></div></div><b>${fmt(it.cost)} 🪙</b></div>
+        <p class="note">${esc(it.about)}</p>
+        <button class="btn" data-buyitem="${k}" ${s.coins >= it.cost && !full ? '' : 'disabled'}>${full ? 'Đã đủ tối đa' : 'Mua'}</button>
+      </div>`;
+    }).join('');
+  }
+  return `${header()}${backbar('Tiệm quà ' + c.name)}<main class="page">${tabs}${body}</main>`;
+}
+
+function findSouvenir(cityId, id) { return (SOUVENIRS[cityId] || []).find((g) => g.id === id); }
+
+function renderStory() {
+  const g = findSouvenir(ctx.city, ctx.id);
+  if (!ctx.opts) ctx.opts = shuffle(g.q[1].map((t, i) => ({ text: t, ok: i === g.q[2] })));
+  const all = g.story.map((x) => x[0]).join(' ');
+  return `${header()}${backbar('📖 ' + g.title, 'gifts')}
+    <main class="page">
+      <div class="card big">
+        <div class="logo">${g.icon}</div>
+        <h2 class="center">${esc(g.title)}</h2>
+        <button class="btn" data-say="${esc(all)}">🔊 Nghe cả truyện</button>
+        ${g.story.map(([en, vi], i) => `<div class="example">
+          <div class="en">${esc(en)} ${speakBtn(en)}</div>
+          ${ctx.show && ctx.show[i] ? `<div class="vi">${esc(vi)}</div>` : `<button class="link-btn" data-vi="${i}">Xem nghĩa</button>`}
+        </div>`).join('')}
+      </div>
+      <div class="card q"><div class="q-label">❓ Câu hỏi đọc hiểu</div><div class="q-word vi en-s">${esc(g.q[0])}</div></div>
+      <div class="opts">${ctx.opts.map((o, i) => {
+        let cls = ''; if (ctx.answered != null) { if (o.ok) cls = 'ok'; else if (i === ctx.answered) cls = 'bad'; else cls = 'dim'; }
+        return `<button class="opt ${cls}" data-storyans="${i}" ${ctx.answered != null ? 'disabled' : ''}>${esc(o.text)}</button>`;
+      }).join('')}</div>
+      ${ctx.answered != null ? `<button class="btn primary big" data-go="gifts">Xong ›</button>` : ''}
+    </main>`;
+}
+
 // ================= Vẽ màn hình =================
 function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -1026,6 +1136,30 @@ document.addEventListener('click', (e) => {
   }
   if (d.fly) { fly(d.fly); return; }
   if (d.tab) { ctx = { tab: d.tab }; sheet = null; render(); window.scrollTo(0, 0); return; }
+  if (d.buybiz) {
+    const b = allBiz().find((x) => x.id === d.buybiz), s = st();
+    if (s.coins < b.cost || s.biz[b.id]) return;
+    s.coins -= b.cost; s.biz[b.id] = 1; S.save(); toast(`💼 Đã đầu tư ${b.name}! +${b.income} 🪙 mỗi ngày học`); speak(b.say[0]); render(); return;
+  }
+  if (d.buygift) {
+    const g = allSouvenirs().find((x) => x.id === d.buygift), s = st();
+    if (s.coins < g.cost || s.souvenirs.includes(g.id)) return;
+    s.coins -= g.cost; s.souvenirs.push(g.id); S.save(); toast(`🎁 Đã mua ${g.name}. Mở truyện để đọc nhé!`); render(); return;
+  }
+  if (d.buyitem) {
+    const it = ITEMS[d.buyitem], s = st();
+    if (s.coins < it.cost) return;
+    if (d.buyitem === 'freeze') { if (s.freezes >= it.max) return; s.freezes++; } else s.hints += it.pack;
+    s.coins -= it.cost; S.save(); toast(`Đã mua ${it.name}`); render(); return;
+  }
+  if (d.story) { const [city, id] = d.story.split(':'); screen = 'story'; ctx = { city, id, show: {} }; sheet = null; window.scrollTo(0, 0); render(); return; }
+  if (d.vi != null) { ctx.show[+d.vi] = true; render(); return; }
+  if (d.storyans != null) {
+    if (ctx.answered != null) return;
+    ctx.answered = +d.storyans; const ok = ctx.opts[ctx.answered].ok; const s = st();
+    if (ok && !s.read[ctx.id]) { s.read[ctx.id] = true; s.coins += 20; toast('✅ Chính xác! +20 🪙'); }
+    else if (ok) toast('✅ Chính xác!'); S.save(); render(); return;
+  }
   if (d.dish != null) { sheet = { dish: +d.dish }; render(); return; }
 
   switch (d.act) {
@@ -1050,6 +1184,12 @@ document.addEventListener('click', (e) => {
       gameReward(ok, G.rounds[G.idx]); render(); speak(w.word); return;
     }
     case 'build-next': ctx.idx++; buildTiles(); render(); return;
+    case 'hint': {
+      const q = currentQ(); const s = st();
+      if (!q || q.hinted || s.hints <= 0) return;
+      const wrong = q.opts.map((o, i) => (o.ok ? -1 : i)).filter((i) => i >= 0);
+      q.hidden = pick(wrong, 2); q.hinted = true; s.hints--; S.save(); render(); return;
+    }
     case 'tprac-food': startTravelPractice('food'); return;
     case 'tprac-sights': startTravelPractice('sights'); return;
     case 'tp-clear': ctx.chosen = []; render(); return;

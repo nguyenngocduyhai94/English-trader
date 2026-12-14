@@ -230,3 +230,8 @@ ol.meta { padding-left: 20px; }
 .tile.sm { min-width: 0; min-height: 46px; padding: 6px 12px; font-size: 16px; }
 .q-word.en-s { font-size: 18px; font-weight: 600; font-style: italic; }
 .card.q .photo { max-width: 100%; margin-bottom: 4px; }
+
+.opt.gone { visibility: hidden; }
+.hint-btn { align-self: center; border: 1px dashed #bbf7d0; background: #f0fdf4; color: var(--green-d); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 14px; min-height: 44px; }
+.link-btn { border: 0; background: none; color: var(--green-d); font-size: 14px; padding: 4px 0; text-decoration: underline; align-self: flex-start; }
+.example { display: flex; flex-direction: column; }
