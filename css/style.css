@@ -235,3 +235,25 @@ ol.meta { padding-left: 20px; }
 .hint-btn { align-self: center; border: 1px dashed #bbf7d0; background: #f0fdf4; color: var(--green-d); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 14px; min-height: 44px; }
 .link-btn { border: 0; background: none; color: var(--green-d); font-size: 14px; padding: 4px 0; text-decoration: underline; align-self: flex-start; }
 .example { display: flex; flex-direction: column; }
+
+/* IPA trong luyện tập */
+.opt-ipa { display: block; font-size: 13px; color: var(--sub); font-weight: 400; margin-top: 2px; font-family: "Segoe UI", "Lucida Sans Unicode", system-ui, sans-serif; }
+.tile small { display: block; font-size: 11px; font-weight: 400; color: var(--sub); }
+.ruby { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; }
+.rw { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.25; }
+.rw b { font-size: 15px; }
+.rw small { font-size: 12px; color: var(--sub); }
+
+/* Góc viết */
+textarea.code.wbox { width: 100%; min-height: 96px; font-size: 17px; word-break: normal; margin-top: 0; }
+.wtext { font-size: 17px; line-height: 1.9; margin: 8px 0; }
+mark.err { background: var(--red-l); color: var(--text); border-bottom: 2px solid var(--red); border-radius: 4px; padding: 0 2px; }
+mark.err sup { color: var(--red); font-weight: 700; margin-left: 1px; }
+.errs { padding-left: 22px; margin: 8px 0; display: grid; gap: 10px; }
+.errs .meta { font-size: 13px; margin-top: 2px; }
+.reps { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.chip.sm { min-width: 0; flex: 0 0 auto; display: inline-block; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--green); background: #fff; font-weight: 600; font-size: 15px; }
+.hist { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.hist:last-child { border-bottom: 0; }
+h3.sec { margin: 16px 4px 8px; font-size: 16px; }
+.wcredit { font-size: 12px; margin-top: 10px; }

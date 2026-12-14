@@ -1,13 +1,14 @@
 import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS, ROUTE, ITEM_CITY } from './data.js';
 import { SIGHTS, DISHES, TASTE_WORDS, REQUESTS } from './travel.js';
 import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
+import { IPA } from './ipa.js';
 import * as S from './store.js';
 import { speak, canSpeak } from './speech.js';
 
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -42,6 +43,7 @@ function toast(msg) {
 function addCoins(n) { st().coins += n; S.save(); }
 
 function go(name, params = {}) {
+  if (name === 'write') { startWrite(); return; }
   screen = name; ctx = params; sheet = null;
   window.scrollTo(0, 0);
   render();
@@ -195,6 +197,40 @@ function allIds() {
   return CURRICULUM;
 }
 
+
+// ---------- Phiên âm IPA cho từng từ ----------
+// Ưu tiên IPA Cambridge US của bộ từ vựng chính, còn lại lấy từ CMU (js/ipa.js)
+let VOCAB_IPA = null;
+function wordIpa(w) {
+  if (!VOCAB_IPA) {
+    VOCAB_IPA = {};
+    for (const x of Object.values(WORDS)) if (x.word && x.ipa) VOCAB_IPA[x.word.toLowerCase()] = x.ipa;
+    for (const [en, ipa] of TASTE_WORDS) if (!en.includes(' ')) VOCAB_IPA[en.toLowerCase()] = ipa;
+  }
+  const k = w.toLowerCase().replace(/’/g, "'").replace(/^[^a-z]+|[^a-z']+$/g, '').replace(/^'+|'+$/g, '');
+  if (!k) return '';
+  const hit = VOCAB_IPA[k] || IPA[k];
+  if (hit) return hit;
+  if (k.includes('-')) { const parts = k.split('-').map(wordIpa); if (parts.every(Boolean)) return '/' + parts.map((x) => x.replace(/\//g, '')).join('-') + '/'; }
+  return '';
+}
+const isEnglish = (t) => /[a-z]/i.test(t) && !/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i.test(t);
+// Dòng IPA gọn (dùng dưới đáp án / mảnh ghép)
+function ipaPlain(text) {
+  if (!text || !isEnglish(text)) return '';
+  const ws = text.split(/\s+/).filter(Boolean);
+  const got = ws.map(wordIpa);
+  if (!got.some(Boolean)) return '';
+  return got.map((x, i) => x ? x.slice(1, -1) : ws[i].replace(/[^A-Za-z'-]/g, '')).join(' ');
+}
+// Từng từ kèm IPA bên dưới (dùng ở phần giải thích)
+function ipaRuby(text) {
+  if (!text || !isEnglish(text)) return '';
+  const ws = text.split(/\s+/).filter(Boolean);
+  if (!ws.some(wordIpa)) return '';
+  return `<div class="ruby">${ws.map((w) => `<span class="rw"><b>${esc(w)}</b><small>${esc(wordIpa(w).slice(1, -1) || ' ')}</small></span>`).join('')}</div>`;
+}
+
 function questionHtml(q, answered) {
   const canHint = answered == null && !q.hinted && q.opts.length >= 4 && st().hints > 0;
   return `
@@ -203,7 +239,8 @@ function questionHtml(q, answered) {
       let cls = '';
       if (answered != null) { if (o.ok) cls = 'ok'; else if (i === answered) cls = 'bad'; else cls = 'dim'; }
       if (q.hidden && q.hidden.includes(i) && answered == null) cls = 'gone';
-      return `<button class="opt ${cls}" data-ans="${i}" ${answered != null || cls === 'gone' ? 'disabled' : ''}>${esc(o.text)}</button>`;
+      const ip = o.noIpa ? '' : ipaPlain(o.text);
+      return `<button class="opt ${cls}" data-ans="${i}" ${answered != null || cls === 'gone' ? 'disabled' : ''}>${esc(o.text)}${ip ? `<small class="opt-ipa">/${esc(ip)}/</small>` : ''}</button>`;
     }).join('')}</div>
     ${canHint ? `<button class="hint-btn" data-act="hint">💡 Gợi ý: loại 2 đáp án sai (còn ${st().hints})</button>` : ''}`;
 }
@@ -250,6 +287,7 @@ function renderHome() {
   const places = [
     { go: 'lesson', icon: '🏨', name: 'Khách sạn', sub: left ? `Học ${left} mục mới` : 'Đã học đủ hôm nay', hot: left > 0 },
     { go: 'review', icon: '☕', name: 'Quán cà phê', sub: due ? `Ôn ${due} thẻ đến hạn` : 'Không có thẻ cần ôn', hot: due > 0 },
+    { go: 'write', icon: '✍️', name: 'Góc viết', sub: 'Tự đặt câu, được sửa lỗi' },
     { go: 'food', icon: '🍜', name: 'Nhà hàng', sub: 'Món đặc sản & cách gọi món' },
     { go: 'sights', icon: '📸', name: 'Ngắm cảnh', sub: 'Địa danh nổi tiếng' },
     { go: 'market', icon: '🛒', name: 'Chợ', sub: 'Mua rẻ, bán đắt' },
@@ -437,7 +475,7 @@ function feedback(q, ok) {
   const it = info(q.id);
   const extra = it.type === 'word' || it.type === 'memo'
     ? `<div><b>${esc(it.en)}</b> ${esc(it.data.ipa)} ${speakBtn(it.en)} = ${esc(it.vi)}</div>${it.data.parts ? partsHtml(it.data.parts) : ''}`
-    : `<div><b>${esc(it.en)}</b> ${it.type === 'dish' || it.type === 'sight' || it.type === 'taste' || it.type === 'phrase' ? speakBtn(it.en) : ''} = ${esc(it.vi)}</div>${it.type === 'dish' ? `<div class="meta">${esc(it.data.native)}</div>` : ''}`;
+    : `<div><b>${esc(it.en)}</b> ${it.type === 'dish' || it.type === 'sight' || it.type === 'taste' || it.type === 'phrase' ? speakBtn(it.en) : ''} = ${esc(it.vi)}</div>${it.type === 'dish' || it.type === 'sight' ? '' : ipaRuby(it.en)}${it.type === 'dish' ? `<div class="meta">${esc(it.data.native)}</div>` : ''}${q.kind === 'desc' ? ipaRuby(it.data.desc[0]) : ''}`;
   return `<div class="card fb ${ok ? 'ok' : 'bad'}"><div class="fb-title">${ok ? '✅ Chính xác!' : '❌ Chưa đúng'}</div>${extra}</div>`;
 }
 
@@ -747,7 +785,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.3 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.4 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -863,7 +901,9 @@ const visitedOf = (fn) => st().visited.flatMap(fn);
 
 function opts4(it, pool, field) {
   const others = pick(pool.filter((x) => x !== it.id).map(travelInfo).filter((x) => x[field] !== it[field]), 3);
-  return shuffle([it, ...others]).map((o) => ({ text: o[field], ok: o.id === it.id }));
+  // tên món / địa danh là tên riêng nước ngoài → không ghi IPA để tránh đọc sai
+  const noIpa = it.type === 'dish' || it.type === 'sight';
+  return shuffle([it, ...others]).map((o) => ({ text: o[field], ok: o.id === it.id, noIpa }));
 }
 
 function travelQuestion(id, kind) {
@@ -950,9 +990,9 @@ function renderTravelPractice() {
       <div class="card q">${q.prompt}</div>
       <div class="slot">${built.length ? built.map((p) => `<span class="tile in sm">${esc(p)}</span>`).join('') : '<span class="ph">Chạm các từ bên dưới theo đúng thứ tự</span>'}</div>
       ${T.result ? `<div class="card fb ${T.result === 'ok' ? 'ok' : 'bad'}"><div class="fb-title">${T.result === 'ok' ? '✅ Chuẩn!' : '❌ Câu đúng là:'}</div>
-          <div class="example"><div class="en">${esc(answer)} ${speakBtn(answer)}</div></div></div>
+          <div class="example"><div class="en">${esc(answer)} ${speakBtn(answer)}</div>${ipaRuby(answer)}</div></div>
         <button class="btn primary big" data-act="tp-next">Tiếp ›</button>`
-      : `<div class="tiles">${T.tiles.map((p, i) => `<button class="tile sm ${T.chosen.includes(i) ? 'used' : ''}" data-tile="${i}" ${T.chosen.includes(i) ? 'disabled' : ''}>${esc(p)}</button>`).join('')}</div>
+      : `<div class="tiles">${T.tiles.map((p, i) => `<button class="tile sm ${T.chosen.includes(i) ? 'used' : ''}" data-tile="${i}" ${T.chosen.includes(i) ? 'disabled' : ''}>${esc(p)}${wordIpa(p) ? `<small>${esc(wordIpa(p))}</small>` : ''}</button>`).join('')}</div>
         <div class="row gap"><button class="btn" data-act="tp-clear">Xóa</button><button class="btn primary" data-act="tp-check" ${built.length === T.tiles.length ? '' : 'disabled'}>Kiểm tra</button></div>`}
     </main>`;
   }
@@ -962,6 +1002,133 @@ function renderTravelPractice() {
   </main>`;
 }
 
+
+// ================= Góc viết: tự đặt câu + sửa lỗi =================
+// Kiểm tra chính tả & ngữ pháp bằng LanguageTool (API công khai miễn phí, ~20 lượt/phút)
+const LT_URL = 'https://api.languagetool.org/v2/check';
+const LT_CAT = { TYPOS: 'Chính tả', GRAMMAR: 'Ngữ pháp', CASING: 'Viết hoa', PUNCTUATION: 'Dấu câu', TYPOGRAPHY: 'Trình bày', CONFUSED_WORDS: 'Dễ nhầm từ', REDUNDANCY: 'Thừa từ', STYLE: 'Văn phong', COLLOCATIONS: 'Kết hợp từ', SEMANTICS: 'Nghĩa', NONSTANDARD_PHRASES: 'Cụm từ', MISC: 'Khác' };
+const LT_RULE_VI = {
+  MORFOLOGIK_RULE_EN_US: 'Từ này có vẻ viết sai chính tả.',
+  UPPERCASE_SENTENCE_START: 'Chữ đầu câu phải viết hoa.',
+  I_LOWERCASE: 'Chữ "I" (tôi) luôn viết hoa.',
+  EN_A_VS_AN: 'Dùng "a" hay "an" chưa đúng: "an" đứng trước âm nguyên âm (an apple), "a" trước phụ âm (a book).',
+  HE_VERB_AGR: 'Động từ chưa hợp với chủ ngữ (he/she/it thì động từ thêm -s).',
+  PERS_PRONOUN_AGREEMENT: 'Động từ chưa hợp với chủ ngữ.',
+  SINGULAR_AGREEMENT_SENT_START: 'Động từ chưa hợp với chủ ngữ.',
+  NON3PRS_VERB: 'Chủ ngữ I/you/we/they thì động từ KHÔNG thêm -s.',
+  MD_BASEFORM: 'Sau can/could/will/should… động từ phải ở dạng nguyên mẫu.',
+  DT_DT: 'Có hai mạo từ/từ hạn định đứng liền nhau.',
+  ENGLISH_WORD_REPEAT_RULE: 'Lặp một từ hai lần liền nhau.',
+  WHITESPACE_RULE: 'Thừa khoảng trắng.',
+  COMMA_PARENTHESIS_WHITESPACE: 'Khoảng trắng quanh dấu câu chưa đúng.',
+  PUNCTUATION_PARAGRAPH_END: 'Cuối câu nên có dấu chấm (.), chấm hỏi (?) hoặc chấm than (!).',
+  A_PLURAL: 'Không dùng "a/an" trước danh từ số nhiều.',
+  BEEN_PART_AGREEMENT: 'Sau "been" cần động từ dạng V3/V-ed.',
+  IT_VBZ: 'Sau "it" động từ thêm -s.',
+  DID_BASEFORM: 'Sau "did/didn\'t" động từ ở dạng nguyên mẫu.',
+  DOES_X_HAS: 'Sau "does/doesn\'t" dùng "have" chứ không dùng "has".',
+  MISSING_VERB_AFTER_WHAT: 'Câu có vẻ thiếu động từ.',
+};
+
+function writeWordPool() {
+  return Object.keys(st().items).filter((id) => id.startsWith('w:') || id.startsWith('t:'));
+}
+function writeTarget(id) {
+  const it = info(id);
+  const ex = it.data && it.data.ex ? it.data.ex : null;
+  return { id, en: it.en, vi: it.vi, ipa: it.data && it.data.ipa ? it.data.ipa : it.ipa, ex };
+}
+function startWrite() {
+  const pool = writeWordPool();
+  const recent = (st().writings || []).slice(0, 5).map((w) => w.id);
+  const fresh = pool.filter((id) => !recent.includes(id));
+  const id = pool.length ? pick(fresh.length ? fresh : pool, 1)[0] : null;
+  ctx = { target: id ? writeTarget(id) : null, text: '', result: null, loading: false, showEx: false };
+  screen = 'write'; window.scrollTo(0, 0); render();
+}
+// Từ mục tiêu có xuất hiện trong câu không (chấp nhận dạng -s, -ed, -ing…)
+function usesWord(text, word) {
+  const t = ' ' + text.toLowerCase().replace(/[^a-z' -]/g, ' ') + ' ';
+  const w = word.toLowerCase();
+  const stem = w.replace(/e$/, '').replace(/y$/, '');
+  if (w.includes(' ')) return t.includes(' ' + w + ' ') || t.includes(' ' + stem);
+  return t.split(/\s+/).some((x) => x === w || (stem.length >= 3 && x.startsWith(stem) && x.length <= w.length + 4));
+}
+async function checkWriting() {
+  const text = (document.getElementById('wtext') || {}).value || '';
+  ctx.text = text.trim();
+  if (ctx.text.split(/\s+/).length < 3) { toast('Viết ít nhất 3 từ nhé'); return; }
+  if (!navigator.onLine) { toast('Cần có mạng để sửa lỗi câu'); return; }
+  ctx.loading = true; render();
+  try {
+    const body = new URLSearchParams({ text: ctx.text, language: 'en-US' });
+    const r = await fetch(LT_URL, { method: 'POST', body });
+    if (r.status === 429) throw new Error('busy');
+    if (!r.ok) throw new Error('http ' + r.status);
+    const j = await r.json();
+    const matches = (j.matches || []).map((m) => ({
+      offset: m.offset, length: m.length, msg: m.message, short: m.shortMessage || '',
+      rule: m.rule ? m.rule.id : '', cat: m.rule && m.rule.category ? m.rule.category.id : 'MISC',
+      reps: (m.replacements || []).slice(0, 3).map((x) => x.value),
+    }));
+    const used = ctx.target ? usesWord(ctx.text, ctx.target.en) : true;
+    ctx.result = { matches, used, checked: ctx.text };
+    const perfect = !matches.length && used;
+    const s = st();
+    s.writings = [{ id: ctx.target ? ctx.target.id : '', text: ctx.text, errors: matches.length, used, at: Date.now() }, ...(s.writings || [])].slice(0, 50);
+    if (perfect) { s.coins += 5; toast('✅ Câu chuẩn! +5 🪙'); }
+    S.save();
+  } catch (err) {
+    toast(String(err.message) === 'busy' ? 'Máy sửa lỗi đang bận, chờ 1 phút rồi thử lại nhé' : 'Chưa kết nối được máy sửa lỗi, thử lại sau nhé');
+  }
+  ctx.loading = false; render();
+}
+function markedText(text, matches) {
+  let out = '', pos = 0;
+  [...matches].sort((a, b) => a.offset - b.offset).forEach((m, i) => {
+    if (m.offset < pos) return;
+    out += esc(text.slice(pos, m.offset)) + `<mark class="err">${esc(text.slice(m.offset, m.offset + m.length) || '␣')}<sup>${i + 1}</sup></mark>`;
+    pos = m.offset + m.length;
+  });
+  return out + esc(text.slice(pos));
+}
+function applyFix(i, rep) {
+  const m = ctx.result.matches[i]; const t = ctx.result.checked;
+  ctx.text = t.slice(0, m.offset) + rep + t.slice(m.offset + m.length);
+  ctx.result = null; render();
+  toast('Đã sửa. Bấm "Kiểm tra câu" lại để xem còn lỗi không nhé');
+}
+function renderWrite() {
+  const T = ctx; const tg = T.target;
+  if (!tg) return `${header()}${backbar('✍️ Góc viết', 'home')}<main class="page"><div class="card center"><p>Học vài từ ở <b>Khách sạn</b> trước, rồi quay lại đây tự đặt câu nhé.</p><button class="btn primary" data-go="lesson">Đi học từ mới</button></div></main>`;
+  const R = T.result;
+  const sorted = R ? [...R.matches].sort((a, b) => a.offset - b.offset) : [];
+  const resHtml = !R ? '' : `
+    <div class="card fb ${!R.matches.length && R.used ? 'ok' : 'bad'}">
+      <div class="fb-title">${!R.matches.length ? (R.used ? '✅ Câu chuẩn rồi!' : '✅ Không lỗi chính tả, ngữ pháp') : `✏️ Có ${R.matches.length} chỗ cần sửa`}</div>
+      ${!R.used ? `<p class="note">⚠️ Câu chưa dùng từ <b>${esc(tg.en)}</b>. Thử viết lại có từ này nhé.</p>` : ''}
+      ${R.matches.length ? `<div class="wtext">${markedText(R.checked, R.matches)}</div>
+        <ol class="errs">${sorted.map((m) => { const i = R.matches.indexOf(m); return `<li><span class="tag">${esc(LT_CAT[m.cat] || 'Khác')}</span> ${esc(LT_RULE_VI[m.rule] || '')}
+          <div class="meta">${esc(m.msg)}</div>
+          ${m.reps.length ? `<div class="reps">Sửa thành: ${m.reps.map((r) => `<button class="chip sm" data-fix="${i}" data-rep="${esc(r)}">${esc(r) || '(bỏ)'}</button>`).join('')}</div>` : ''}</li>`; }).join('')}</ol>` : `<div class="example"><div class="en">${esc(R.checked)} ${speakBtn(R.checked)}</div>${ipaRuby(R.checked)}</div>`}
+      <p class="meta wcredit">Sửa lỗi bởi LanguageTool. Máy chỉ bắt lỗi chính tả, ngữ pháp; chưa chấm được câu có đúng ý hay không.</p>
+    </div>`;
+  const hist = (st().writings || []).slice(0, 5);
+  return `${header()}${backbar('✍️ Góc viết', 'home')}<main class="page">
+    <div class="card q">
+      <div class="q-label">Đặt một câu tiếng Anh có dùng từ</div>
+      <div class="q-word">${esc(tg.en)}</div>
+      ${tg.ipa ? `<div class="ipa">${esc(tg.ipa)} ${speakBtn(tg.en)}</div>` : `<div class="ipa">${speakBtn(tg.en)}</div>`}
+      <div class="meta">${esc(tg.vi)}</div>
+      ${tg.ex ? (T.showEx ? `<div class="example"><div class="en">${esc(tg.ex[0])} ${speakBtn(tg.ex[0])}</div><div class="vi">${esc(tg.ex[1])}</div></div>` : `<button class="link-btn" data-act="w-ex">Xem câu mẫu</button>`) : ''}
+    </div>
+    <textarea id="wtext" class="code wbox" rows="3" placeholder="Ví dụ: I want to ..." autocapitalize="sentences" spellcheck="false">${esc(T.text)}</textarea>
+    <div class="row gap"><button class="btn" data-act="w-new">Đổi từ khác</button><button class="btn primary" data-act="w-check" ${T.loading ? 'disabled' : ''}>${T.loading ? 'Đang kiểm tra…' : 'Kiểm tra câu'}</button></div>
+    ${resHtml}
+    ${hist.length ? `<h3 class="sec">Câu đã viết gần đây</h3><div class="card">${hist.map((w) => `<div class="hist">${w.errors === 0 && w.used ? '✅' : '✏️'} ${esc(w.text)}</div>`).join('')}</div>` : ''}
+    <p class="note">Mẹo: câu chuẩn (đúng ngữ pháp + có dùng từ) được +5 🪙. Câu bạn viết được gửi tới máy chủ LanguageTool để kiểm tra.</p>
+  </main>`;
+}
 
 // ================= Đầu tư =================
 function allBiz() { return Object.values(BUSINESSES).flat(); }
@@ -1056,7 +1223,7 @@ function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -1161,6 +1328,7 @@ document.addEventListener('click', (e) => {
     else if (ok) toast('✅ Chính xác!'); S.save(); render(); return;
   }
   if (d.dish != null) { sheet = { dish: +d.dish }; render(); return; }
+  if (d.fix != null) { applyFix(+d.fix, d.rep); return; }
 
   switch (d.act) {
     case 'start': {
@@ -1170,6 +1338,9 @@ document.addEventListener('click', (e) => {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       go('home'); return;
     }
+    case 'w-check': checkWriting(); return;
+    case 'w-new': startWrite(); return;
+    case 'w-ex': ctx.text = (document.getElementById('wtext') || {}).value || ''; ctx.showEx = true; render(); return;
     case 'extra': ctx = startLesson(true); render(); autoSayCurrent(); return;
     case 'lesson-next': lessonNext(); return;
     case 'reveal': ctx.phase = 'reveal'; render(); { const id = ctx.queue[ctx.idx]; if (id.startsWith('w:')) speak(WORDS[id.slice(2)].word); } return;

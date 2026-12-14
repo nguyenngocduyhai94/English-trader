@@ -25,7 +25,7 @@ export function freshState(name) {
     streak: { count: 0, last: null },
     bag: {},                // hàng hóa: id -> { qty, cost }
     totals: { profit: 0, games: 0 },
-    biz: {}, souvenirs: [], freezes: 0, hints: 3, read: {},
+    biz: {}, souvenirs: [], freezes: 0, hints: 3, read: {}, writings: [],
   };
 }
 
@@ -44,7 +44,7 @@ export function reset() { localStorage.removeItem(KEY); state = null; }
 // Bổ sung trường mới cho tiến độ cũ
 function migrate() {
   state.biz = state.biz || {}; state.souvenirs = state.souvenirs || [];
-  state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {};
+  state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {}; state.writings = state.writings || [];
 }
 
 // Sang ngày mới thì làm mới nhiệm vụ ngày; mất chuỗi nếu bỏ quá 1 ngày
