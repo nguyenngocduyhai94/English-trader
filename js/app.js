@@ -6,7 +6,7 @@ import { speak, canSpeak } from './speech.js';
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -20,12 +20,13 @@ const fmt = (n) => Math.round(n).toLocaleString('vi-VN');
 const st = () => S.get();
 
 function info(id) {
+  if (/^[dstp]:/.test(id)) return travelInfo(id);
   const [t, key] = [id.slice(0, 1), id.slice(2)];
   if (t === 'a') { const a = AFFIXES[key]; return { id, type: a.kind, en: a.form, vi: a.meaning, data: a }; }
   if (t === 'r') { const r = ROOTS[key]; return { id, type: 'root', en: r.form, vi: r.meaning, data: r }; }
   const w = WORDS[key]; return { id, type: w.memorize ? 'memo' : 'word', en: w.word, vi: w.meaning, data: w };
 }
-const TYPE_LABEL = { prefix: 'Tiền tố', suffix: 'Hậu tố', root: 'Gốc từ', word: 'Từ ghép nghĩa', memo: 'Từ học thuộc' };
+const TYPE_LABEL = { prefix: 'Tiền tố', suffix: 'Hậu tố', root: 'Gốc từ', word: 'Từ ghép nghĩa', memo: 'Từ học thuộc', dish: 'Món ăn', sight: 'Địa danh', taste: 'Từ vị giác', phrase: 'Câu gọi món' };
 
 const learnedWordIds = () => Object.keys(st().items).filter((id) => id.startsWith('w:'));
 
@@ -166,6 +167,7 @@ function rootCard(r) {
 
 // ================= Câu hỏi trắc nghiệm =================
 function makeQuestion(id, forceKind) {
+  if (/^[dstp]:/.test(id)) return travelQuestion(id, forceKind);
   const it = info(id);
   const sameType = (x) => (it.type === 'word' || it.type === 'memo') ? (x.type === 'word' || x.type === 'memo') : x.type === it.type || (it.type !== 'root' && (x.type === 'prefix' || x.type === 'suffix'));
   const pool = allIds().filter((x) => x !== id).map(info).filter(sameType);
@@ -418,7 +420,7 @@ function feedback(q, ok) {
   const it = info(q.id);
   const extra = it.type === 'word' || it.type === 'memo'
     ? `<div><b>${esc(it.en)}</b> ${esc(it.data.ipa)} ${speakBtn(it.en)} = ${esc(it.vi)}</div>${it.data.parts ? partsHtml(it.data.parts) : ''}`
-    : `<div><b>${esc(it.en)}</b> = ${esc(it.vi)}</div>`;
+    : `<div><b>${esc(it.en)}</b> ${it.type === 'dish' || it.type === 'sight' || it.type === 'taste' || it.type === 'phrase' ? speakBtn(it.en) : ''} = ${esc(it.vi)}</div>${it.type === 'dish' ? `<div class="meta">${esc(it.data.native)}</div>` : ''}`;
   return `<div class="card fb ${ok ? 'ok' : 'bad'}"><div class="fb-title">${ok ? '✅ Chính xác!' : '❌ Chưa đúng'}</div>${extra}</div>`;
 }
 
@@ -724,7 +726,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.1 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.2 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -770,6 +772,7 @@ function renderSights() {
   const list = SIGHTS[c.id] || [];
   return `${header()}${backbar('Ngắm cảnh ' + c.name)}
     <main class="page">
+      <button class="btn primary big" data-act="tprac-sights">🎯 Luyện tập: đoán địa danh & ghép câu</button>
       <p class="note">Những nơi nên ghé ở ${c.flag} ${c.name}. Bấm 🔊 để nghe câu tiếng Anh hay dùng ở đó.</p>
       ${list.map((x) => `
         <div class="card sight">
@@ -803,7 +806,7 @@ function renderFood() {
         <div class="phrases">${g.items.map(([en, vi]) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div><div class="vi">${esc(vi)}</div></div>`).join('')}</div></div>`).join('')}`;
   }
   return `${header()}${backbar('Nhà hàng ' + c.name)}
-    <main class="page">${tabs}${body}</main>
+    <main class="page"><button class="btn primary big" data-act="tprac-food">🎯 Luyện tập: đoán món, gọi món, ghép câu</button>${tabs}${body}</main>
     ${sheet && sheet.dish != null ? dishSheet(list[sheet.dish]) : ''}`;
 }
 
@@ -821,12 +824,129 @@ function dishSheet(d) {
   </div>`;
 }
 
+
+// ================= Thẻ du lịch: món ăn, địa danh, từ vị giác, câu gọi món =================
+const REQ_FLAT = REQUESTS.flatMap((g, gi) => g.items.map((it, ii) => ({ id: `p:${gi}:${ii}`, en: it[0], vi: it[1], group: g.group })));
+function travelInfo(id) {
+  const [t, a, b] = id.split(':');
+  if (t === 'd') { const d = DISHES[a][+b]; return { id, type: 'dish', en: d.en, vi: d.vi, data: d, city: a }; }
+  if (t === 's') { const x = SIGHTS[a][+b]; return { id, type: 'sight', en: x.en, vi: x.vi, data: x, city: a }; }
+  if (t === 't') { const w = TASTE_WORDS[+a]; return { id, type: 'taste', en: w[0], vi: w[2], ipa: w[1], data: {} }; }
+  const p = REQ_FLAT.find((x) => x.id === id); return { id, type: 'phrase', en: p.en, vi: p.vi, data: p };
+}
+const dishIds = (c) => (DISHES[c] || []).map((_, i) => `d:${c}:${i}`);
+const sightIds = (c) => (SIGHTS[c] || []).map((_, i) => `s:${c}:${i}`);
+const tasteIds = () => TASTE_WORDS.map((_, i) => `t:${i}`);
+const phraseIds = () => REQ_FLAT.map((x) => x.id);
+const visitedOf = (fn) => st().visited.flatMap(fn);
+
+function opts4(it, pool, field) {
+  const others = pick(pool.filter((x) => x !== it.id).map(travelInfo).filter((x) => x[field] !== it[field]), 3);
+  return shuffle([it, ...others]).map((o) => ({ text: o[field], ok: o.id === it.id }));
+}
+
+function travelQuestion(id, kind) {
+  const it = travelInfo(id);
+  if (it.type === 'dish') {
+    const pool = visitedOf(dishIds);
+    kind = kind || pick(['img', 'desc'], 1)[0];
+    if (kind === 'desc') return { id, kind, prompt: `<div class="q-label">Món nào được mô tả thế này?</div><div class="q-word vi en-s">"${esc(it.data.desc[0])}"</div>${speakBtn(it.data.desc[0])}`, opts: opts4(it, pool, 'en'), autoSay: it.data.desc[0] };
+    return { id, kind, prompt: `${photoBox(it.data.q, '🍽️')}<div class="q-label">Món này tên tiếng Anh là gì?</div><div class="meta">${esc(it.vi)}</div>`, opts: opts4(it, pool, 'en') };
+  }
+  if (it.type === 'sight') {
+    const pool = visitedOf(sightIds);
+    return { id, kind: 'img', prompt: `${photoBox(it.data.q, '📍')}<div class="q-label">Đây là địa danh nào?</div><div class="meta">${esc(it.data.about)}</div>`, opts: opts4(it, pool, 'en') };
+  }
+  if (it.type === 'taste') {
+    kind = kind || pick(canSpeak() ? ['en2vi', 'vi2en', 'listen'] : ['en2vi', 'vi2en'], 1)[0];
+    const pool = tasteIds();
+    if (kind === 'vi2en') return { id, kind, prompt: `<div class="q-label">Muốn nói "<b>${esc(it.vi)}</b>" thì dùng từ nào?</div>`, opts: opts4(it, pool, 'en') };
+    if (kind === 'listen') return { id, kind, prompt: `<div class="q-label">Nghe và chọn nghĩa đúng</div><div class="listen-big">${speakBtn(it.en, '🔊 Nghe lại')}</div>`, opts: opts4(it, pool, 'vi'), autoSay: it.en };
+    return { id, kind: 'en2vi', prompt: `<div class="q-label">Từ này nghĩa là?</div><div class="q-word">${esc(it.en)}</div><div class="ipa">${esc(it.ipa)} ${speakBtn(it.en)}</div>`, opts: opts4(it, pool, 'vi') };
+  }
+  // phrase
+  kind = kind || pick(canSpeak() ? ['situation', 'listen'] : ['situation'], 1)[0];
+  const pool = phraseIds();
+  if (kind === 'listen') return { id, kind, prompt: `<div class="q-label">Người phục vụ / khách nói gì? Nghe và chọn nghĩa</div><div class="listen-big">${speakBtn(it.en, '🔊 Nghe lại')}</div>`, opts: opts4(it, pool, 'vi'), autoSay: it.en };
+  if (kind === 'arrange') return { id, kind, arrange: it.en.split(' '), prompt: `<div class="q-label">Ghép các từ thành câu tiếng Anh:</div><div class="q-word vi">${esc(it.vi)}</div>` };
+  return { id, kind: 'situation', prompt: `<div class="q-label">🍽️ Tình huống: bạn muốn nói</div><div class="q-word vi">"${esc(it.vi)}"</div><div class="q-label">Câu tiếng Anh nào đúng?</div>`, opts: opts4(it, pool, 'en') };
+}
+
+// Câu ghép từ địa danh: dùng câu mẫu ở mỗi địa danh
+function sightArrange(id) {
+  const it = travelInfo(id);
+  return { id, kind: 'arrange', arrange: it.data.say[0].split(' '), prompt: `<div class="q-label">Ghép câu bạn sẽ nói ở <b>${esc(it.en)}</b>:</div><div class="q-word vi">${esc(it.data.say[1])}</div>`, sayAfter: it.data.say[0] };
+}
+
+function startTravelPractice(kind) {
+  const c = st().city;
+  let list = [];
+  if (kind === 'food') {
+    const dishes = shuffle(dishIds(c)).map((id) => travelQuestion(id));
+    const tastes = pick(tasteIds(), 4).map((id) => travelQuestion(id));
+    const phr = pick(phraseIds(), 5);
+    const phrases = phr.map((id, i) => travelQuestion(id, i < 2 ? 'arrange' : undefined));
+    list = [...dishes.slice(0, 3), ...tastes.slice(0, 2), phrases[2], phrases[0], ...dishes.slice(3), ...tastes.slice(2), phrases[3], phrases[1], phrases[4]];
+  } else {
+    const ids = shuffle(sightIds(c));
+    list = [...ids.map((id) => travelQuestion(id)), ...pick(ids, 3).map(sightArrange)];
+  }
+  ctx = { tp: kind, list, idx: 0, answered: null, chosen: [], right: 0, from: kind === 'food' ? 'food' : 'sights' };
+  prepArrange();
+  screen = 'tprac'; window.scrollTo(0, 0); render(); sayCurrentTP();
+}
+
+function prepArrange() {
+  const q = ctx.list[ctx.idx];
+  if (q && q.kind === 'arrange') { ctx.tiles = shuffle(q.arrange); ctx.chosen = []; ctx.result = null; }
+}
+function sayCurrentTP() { const q = ctx.list && ctx.list[ctx.idx]; const t = q && q.autoSay; if (t) setTimeout(() => speak(t), 350); }
+
+function recordTravel(id, ok) {
+  if (st().items[id]) S.grade(id, ok); else S.addItem(id, ok);
+  if (ok) { ctx.right++; st().coins += 3; }
+  S.save();
+}
+
+function renderTravelPractice() {
+  const T = ctx;
+  const title = T.tp === 'food' ? 'Luyện tập · Nhà hàng' : 'Luyện tập · Ngắm cảnh';
+  if (T.idx >= T.list.length) {
+    return `${backbar(title, T.from)}<main class="page center"><div class="card big">
+      <div class="logo">🏆</div><h2>Đúng ${T.right}/${T.list.length}</h2>
+      <p class="meta">+${T.right * 3} 🪙</p>
+      <p class="note">Các món, câu, địa danh vừa luyện đã được đưa vào <b>Quán cà phê</b> để ôn lại đúng lúc sắp quên. Câu sai sẽ gặp lại sớm hơn.</p>
+      <button class="btn primary" data-act="tprac-${T.tp === 'food' ? 'food' : 'sights'}">Luyện lượt mới</button>
+      <button class="btn" data-go="${T.from}">Quay lại</button>
+    </div></main>`;
+  }
+  const q = T.list[T.idx];
+  const prog = `<div class="progress"><i style="width:${(T.idx / T.list.length) * 100}%"></i></div><div class="count">${T.idx + 1}/${T.list.length} · ${TYPE_LABEL[info(q.id).type]}</div>`;
+  if (q.kind === 'arrange') {
+    const built = T.chosen.map((i) => T.tiles[i]);
+    const answer = q.arrange.join(' ');
+    return `${backbar(title, T.from)}<main class="page">${prog}
+      <div class="card q">${q.prompt}</div>
+      <div class="slot">${built.length ? built.map((p) => `<span class="tile in sm">${esc(p)}</span>`).join('') : '<span class="ph">Chạm các từ bên dưới theo đúng thứ tự</span>'}</div>
+      ${T.result ? `<div class="card fb ${T.result === 'ok' ? 'ok' : 'bad'}"><div class="fb-title">${T.result === 'ok' ? '✅ Chuẩn!' : '❌ Câu đúng là:'}</div>
+          <div class="example"><div class="en">${esc(answer)} ${speakBtn(answer)}</div></div></div>
+        <button class="btn primary big" data-act="tp-next">Tiếp ›</button>`
+      : `<div class="tiles">${T.tiles.map((p, i) => `<button class="tile sm ${T.chosen.includes(i) ? 'used' : ''}" data-tile="${i}" ${T.chosen.includes(i) ? 'disabled' : ''}>${esc(p)}</button>`).join('')}</div>
+        <div class="row gap"><button class="btn" data-act="tp-clear">Xóa</button><button class="btn primary" data-act="tp-check" ${built.length === T.tiles.length ? '' : 'disabled'}>Kiểm tra</button></div>`}
+    </main>`;
+  }
+  return `${backbar(title, T.from)}<main class="page">${prog}
+    ${questionHtml(q, T.answered)}
+    ${T.answered != null ? feedback(q, q.opts[T.answered].ok) + `<button class="btn primary big" data-act="tp-next">Tiếp ›</button>` : ''}
+  </main>`;
+}
+
 // ================= Vẽ màn hình =================
 function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -857,6 +977,11 @@ document.addEventListener('click', (e) => {
       Q.answered = i; const ok = Q.list[Q.idx].opts[i].ok;
       Q.results.push(ok); S.addItem(Q.list[Q.idx].id, ok); S.save();
       render(); return;
+    }
+    if (screen === 'tprac') {
+      const T = ctx; if (T.answered != null) return;
+      T.answered = i; const q = T.list[T.idx]; const ok = q.opts[i].ok;
+      recordTravel(q.id, ok); render(); return;
     }
     if (screen === 'review') {
       const R = ctx; if (R.answered != null) return;
@@ -925,6 +1050,15 @@ document.addEventListener('click', (e) => {
       gameReward(ok, G.rounds[G.idx]); render(); speak(w.word); return;
     }
     case 'build-next': ctx.idx++; buildTiles(); render(); return;
+    case 'tprac-food': startTravelPractice('food'); return;
+    case 'tprac-sights': startTravelPractice('sights'); return;
+    case 'tp-clear': ctx.chosen = []; render(); return;
+    case 'tp-check': {
+      const T = ctx, q = T.list[T.idx];
+      const ok = T.chosen.map((i) => T.tiles[i]).join(' ') === q.arrange.join(' ');
+      T.result = ok ? 'ok' : 'bad'; recordTravel(q.id, ok); render(); speak(q.arrange.join(' ')); return;
+    }
+    case 'tp-next': ctx.idx++; ctx.answered = null; prepArrange(); render(); sayCurrentTP(); return;
     case 'sheet-close': sheet = null; render(); return;
     case 'trade-go':
       if (learnedWordIds().length >= 4) {

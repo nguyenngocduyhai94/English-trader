@@ -86,7 +86,8 @@ export function solidCount(prefix = 'w:') {
 }
 
 export function allSolid() {
-  return Object.values(state.items).every((it) => it.box >= SOLID_BOX);
+  // chỉ tính bài học chính (tiền tố, gốc từ, từ vựng), không tính thẻ du lịch
+  return Object.entries(state.items).filter(([id]) => /^[arw]:/.test(id)).every(([, it]) => it.box >= SOLID_BOX);
 }
 
 export function exportCode() {
