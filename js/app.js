@@ -1009,6 +1009,7 @@ const LT_URL = 'https://api.languagetool.org/v2/check';
 const LT_CAT = { TYPOS: 'Chính tả', GRAMMAR: 'Ngữ pháp', CASING: 'Viết hoa', PUNCTUATION: 'Dấu câu', TYPOGRAPHY: 'Trình bày', CONFUSED_WORDS: 'Dễ nhầm từ', REDUNDANCY: 'Thừa từ', STYLE: 'Văn phong', COLLOCATIONS: 'Kết hợp từ', SEMANTICS: 'Nghĩa', NONSTANDARD_PHRASES: 'Cụm từ', MISC: 'Khác' };
 const LT_RULE_VI = {
   MORFOLOGIK_RULE_EN_US: 'Từ này có vẻ viết sai chính tả.',
+  EN_CONTRACTION_SPELLING: 'Viết sai chính tả dạng rút gọn (vd: doesn\'t, don\'t, can\'t).',
   UPPERCASE_SENTENCE_START: 'Chữ đầu câu phải viết hoa.',
   I_LOWERCASE: 'Chữ "I" (tôi) luôn viết hoa.',
   EN_A_VS_AN: 'Dùng "a" hay "an" chưa đúng: "an" đứng trước âm nguyên âm (an apple), "a" trước phụ âm (a book).',
@@ -1054,6 +1055,30 @@ function usesWord(text, word) {
   if (w.includes(' ')) return t.includes(' ' + w + ' ') || t.includes(' ' + stem);
   return t.split(/\s+/).some((x) => x === w || (stem.length >= 3 && x.startsWith(stem) && x.length <= w.length + 4));
 }
+async function ltCheck(text) {
+  const body = new URLSearchParams({ text, language: 'en-US' });
+  const r = await fetch(LT_URL, { method: 'POST', body });
+  if (r.status === 429) throw new Error('busy');
+  if (!r.ok) throw new Error('http ' + r.status);
+  const j = await r.json();
+  return (j.matches || []).map((m) => {
+    const span = text.slice(m.offset, m.offset + m.length);
+    let reps = (m.replacements || []).map((x) => x.value);
+    // bỏ gợi ý tách từ vô nghĩa (pasport → "pa sport") khi đã có gợi ý liền một từ
+    if (!span.includes(' ')) { const solid = reps.filter((x) => !x.includes(' ')); if (solid.length) reps = solid; }
+    let cat = m.rule && m.rule.category ? m.rule.category.id : 'MISC';
+    const rule = m.rule ? m.rule.id : '';
+    if (/typo|spelling|misspell/i.test(m.message) || /TYPO|SPELL|MORFOLOGIK/.test(rule)) cat = 'TYPOS';
+    return { offset: m.offset, length: m.length, msg: m.message, rule, cat, reps: reps.slice(0, 3) };
+  });
+}
+function applyAll(text, matches) {
+  let out = text;
+  [...matches].filter((m) => m.reps.length).sort((a, b) => b.offset - a.offset).forEach((m) => {
+    out = out.slice(0, m.offset) + m.reps[0] + out.slice(m.offset + m.length);
+  });
+  return out;
+}
 async function checkWriting() {
   const text = (document.getElementById('wtext') || {}).value || '';
   ctx.text = text.trim();
@@ -1061,18 +1086,22 @@ async function checkWriting() {
   if (!navigator.onLine) { toast('Cần có mạng để sửa lỗi câu'); return; }
   ctx.loading = true; render();
   try {
-    const body = new URLSearchParams({ text: ctx.text, language: 'en-US' });
-    const r = await fetch(LT_URL, { method: 'POST', body });
-    if (r.status === 429) throw new Error('busy');
-    if (!r.ok) throw new Error('http ' + r.status);
-    const j = await r.json();
-    const matches = (j.matches || []).map((m) => ({
-      offset: m.offset, length: m.length, msg: m.message, short: m.shortMessage || '',
-      rule: m.rule ? m.rule.id : '', cat: m.rule && m.rule.category ? m.rule.category.id : 'MISC',
-      reps: (m.replacements || []).slice(0, 3).map((x) => x.value),
-    }));
+    const matches = await ltCheck(ctx.text);
+    // Sửa hết rồi kiểm lại câu đã sửa (tối đa 2 vòng) để bắt lỗi mới sinh ra, vd "I dosen't" → "I doesn't" → "I don't"
+    let fixed = ctx.text;
+    if (matches.length) {
+      fixed = applyAll(ctx.text, matches);
+      for (let round = 0; round < 2; round++) {
+        const more = await ltCheck(fixed);
+        if (!more.length) break;
+        const next = applyAll(fixed, more);
+        if (next === fixed) break;
+        fixed = next;
+      }
+    }
     const used = ctx.target ? usesWord(ctx.text, ctx.target.en) : true;
-    ctx.result = { matches, used, checked: ctx.text };
+    const usedFixed = ctx.target ? usesWord(fixed, ctx.target.en) : true;
+    ctx.result = { matches, used, usedFixed, checked: ctx.text, fixed: fixed !== ctx.text ? fixed : null };
     const perfect = !matches.length && used;
     const s = st();
     s.writings = [{ id: ctx.target ? ctx.target.id : '', text: ctx.text, errors: matches.length, used, at: Date.now() }, ...(s.writings || [])].slice(0, 50);
@@ -1095,8 +1124,7 @@ function markedText(text, matches) {
 function applyFix(i, rep) {
   const m = ctx.result.matches[i]; const t = ctx.result.checked;
   ctx.text = t.slice(0, m.offset) + rep + t.slice(m.offset + m.length);
-  ctx.result = null; render();
-  toast('Đã sửa. Bấm "Kiểm tra câu" lại để xem còn lỗi không nhé');
+  ctx.result = null; render(); checkWriting();
 }
 function renderWrite() {
   const T = ctx; const tg = T.target;
@@ -1106,12 +1134,13 @@ function renderWrite() {
   const resHtml = !R ? '' : `
     <div class="card fb ${!R.matches.length && R.used ? 'ok' : 'bad'}">
       <div class="fb-title">${!R.matches.length ? (R.used ? '✅ Câu chuẩn rồi!' : '✅ Không lỗi chính tả, ngữ pháp') : `✏️ Có ${R.matches.length} chỗ cần sửa`}</div>
-      ${!R.used ? `<p class="note">⚠️ Câu chưa dùng từ <b>${esc(tg.en)}</b>. Thử viết lại có từ này nhé.</p>` : ''}
+      ${!R.used && !R.usedFixed ? `<p class="note">⚠️ Câu chưa dùng từ <b>${esc(tg.en)}</b>. Thử viết lại có từ này nhé.</p>` : ''}
       ${R.matches.length ? `<div class="wtext">${markedText(R.checked, R.matches)}</div>
-        <ol class="errs">${sorted.map((m) => { const i = R.matches.indexOf(m); return `<li><span class="tag">${esc(LT_CAT[m.cat] || 'Khác')}</span> ${esc(LT_RULE_VI[m.rule] || '')}
+        ${R.fixed ? `<div class="fixbox"><div class="q-label">💡 Câu gợi ý sau khi sửa hết lỗi:</div><div class="example"><div class="en">${esc(R.fixed)} ${speakBtn(R.fixed)}</div>${ipaRuby(R.fixed)}</div><button class="btn" data-act="w-usefix">Dùng câu này</button></div>` : ''}
+        <ol class="errs">${sorted.map((m) => { const i = R.matches.indexOf(m); return `<li><span class="tag">${esc(LT_CAT[m.cat] || 'Khác')}</span> ${esc(LT_RULE_VI[m.rule] || (m.cat === 'TYPOS' ? 'Từ này có vẻ viết sai chính tả.' : ''))}
           <div class="meta">${esc(m.msg)}</div>
           ${m.reps.length ? `<div class="reps">Sửa thành: ${m.reps.map((r) => `<button class="chip sm" data-fix="${i}" data-rep="${esc(r)}">${esc(r) || '(bỏ)'}</button>`).join('')}</div>` : ''}</li>`; }).join('')}</ol>` : `<div class="example"><div class="en">${esc(R.checked)} ${speakBtn(R.checked)}</div>${ipaRuby(R.checked)}</div>`}
-      <p class="meta wcredit">Sửa lỗi bởi LanguageTool. Máy chỉ bắt lỗi chính tả, ngữ pháp; chưa chấm được câu có đúng ý hay không.</p>
+      <p class="meta wcredit">Sửa lỗi bởi LanguageTool. Máy chỉ bắt lỗi chính tả, ngữ pháp phổ biến; có thể bỏ sót (vd thiếu a/an/the) và chưa chấm được câu có đúng ý hay không.</p>
     </div>`;
   const hist = (st().writings || []).slice(0, 5);
   return `${header()}${backbar('✍️ Góc viết', 'home')}<main class="page">
@@ -1340,6 +1369,7 @@ document.addEventListener('click', (e) => {
     }
     case 'w-check': checkWriting(); return;
     case 'w-new': startWrite(); return;
+    case 'w-usefix': ctx.text = ctx.result.fixed; ctx.result = null; render(); checkWriting(); return;
     case 'w-ex': ctx.text = (document.getElementById('wtext') || {}).value || ''; ctx.showEx = true; render(); return;
     case 'extra': ctx = startLesson(true); render(); autoSayCurrent(); return;
     case 'lesson-next': lessonNext(); return;

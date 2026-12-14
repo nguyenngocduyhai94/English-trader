@@ -257,3 +257,4 @@ mark.err sup { color: var(--red); font-weight: 700; margin-left: 1px; }
 .hist:last-child { border-bottom: 0; }
 h3.sec { margin: 16px 4px 8px; font-size: 16px; }
 .wcredit { font-size: 12px; margin-top: 10px; }
+.fixbox { margin: 10px 0 4px; padding: 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
