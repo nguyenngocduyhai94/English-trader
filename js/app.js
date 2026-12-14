@@ -1,11 +1,12 @@
-import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS } from './data.js';
+import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS, ROUTE, ITEM_CITY } from './data.js';
+import { SIGHTS, DISHES, TASTE_WORDS, REQUESTS } from './travel.js';
 import * as S from './store.js';
 import { speak, canSpeak } from './speech.js';
 
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -45,9 +46,18 @@ function go(name, params = {}) {
 }
 
 // ================= Nhiệm vụ ngày =================
+// Số mục mới còn học được (chỉ nội dung của các thành phố đã đến)
+function availableNew() {
+  const s = st(); let n = 0;
+  for (let i = s.cursor; i < CURRICULUM.length && s.visited.includes(ITEM_CITY[CURRICULUM[i]]); i++) n++;
+  return n;
+}
+function nextLockedCity() {
+  const s = st(); const id = CURRICULUM[s.cursor];
+  return id ? CITIES.find((c) => c.id === ITEM_CITY[id]) : null;
+}
 function dailyTarget() {
-  const remaining = CURRICULUM.length - (st().cursor - st().daily.learned);
-  return Math.min(DAILY_NEW, Math.max(0, remaining));
+  return Math.min(DAILY_NEW, st().daily.learned + availableNew());
 }
 
 function checkMission() {
@@ -223,7 +233,9 @@ function renderHome() {
   const step = (ok, text) => `<li class="${ok ? 'ok' : ''}">${ok ? '✅' : '⬜'} ${text}</li>`;
   const places = [
     { go: 'lesson', icon: '🏨', name: 'Khách sạn', sub: left ? `Học ${left} mục mới` : 'Đã học đủ hôm nay', hot: left > 0 },
-    { go: 'review', icon: '🍜', name: 'Nhà hàng', sub: due ? `Ôn ${due} thẻ đến hạn` : 'Không có thẻ cần ôn', hot: due > 0 },
+    { go: 'review', icon: '☕', name: 'Quán cà phê', sub: due ? `Ôn ${due} thẻ đến hạn` : 'Không có thẻ cần ôn', hot: due > 0 },
+    { go: 'food', icon: '🍜', name: 'Nhà hàng', sub: 'Món đặc sản & cách gọi món' },
+    { go: 'sights', icon: '📸', name: 'Ngắm cảnh', sub: 'Địa danh nổi tiếng' },
     { go: 'market', icon: '🛒', name: 'Chợ', sub: 'Mua rẻ, bán đắt' },
     { go: 'games', icon: '🎲', name: 'Khu vui chơi', sub: 'Mini game ôn từ' },
     { go: 'airport', icon: '✈️', name: 'Sân bay', sub: 'Mua vé đi thành phố mới' },
@@ -258,7 +270,7 @@ function renderHome() {
 function startLesson(extra = false) {
   const s = st();
   let n = Math.max(0, dailyTarget() - s.daily.learned);
-  if (extra) n = 5;
+  if (extra) n = Math.min(5, availableNew());
   const queue = CURRICULUM.slice(s.cursor, s.cursor + n);
   return { queue, idx: 0, phase: 'show', quiz: null };
 }
@@ -268,17 +280,19 @@ function renderLesson() {
   if (!ctx.queue) ctx = startLesson(ctx.extra);
   const L = ctx;
   if (!L.queue.length) {
-    const more = s.cursor < CURRICULUM.length;
+    const more = availableNew() > 0;
+    const next = nextLockedCity();
     const solid = S.allSolid();
     return `${backbar('Khách sạn · Học từ mới')}
       <main class="page center">
         <div class="card big">
           <div class="logo">${more ? '😴' : '🏁'}</div>
-          <h2>${more ? 'Hôm nay học đủ mục mới rồi!' : 'Đã học hết nội dung Bangkok'}</h2>
-          <p class="note">${more ? 'Nhớ chắc lứa trước rồi mới học thêm sẽ hiệu quả hơn.' : 'Nội dung thành phố tiếp theo đang được soạn. Trong lúc chờ, hãy ôn và chơi để nhớ chắc.'}</p>
+          <h2>${more ? 'Hôm nay học đủ mục mới rồi!' : next ? 'Đã học hết bài ở các thành phố đã đến' : 'Đã học hết toàn bộ hành trình!'}</h2>
+          <p class="note">${more ? 'Nhớ chắc lứa trước rồi mới học thêm sẽ hiệu quả hơn.' : next ? `Bài mới đang chờ ở <b>${next.flag} ${next.name}</b>. Ra <b>Sân bay</b> mua vé (cần ${next.needWords} từ nhớ chắc và ${fmt(next.ticket)} 🪙).` : 'Bạn đã đi hết 5 thành phố. Hãy ôn và chơi để giữ từ thật chắc.'}</p>
+          ${!more && next ? '<button class="btn primary" data-go="airport">✈️ Ra sân bay</button>' : ''}
           ${more ? (solid
             ? `<button class="btn primary" data-act="extra">Học thêm 5 mục</button>`
-            : `<p class="meta">🔒 Học thêm mở khi tất cả mục đã học ở mức "nhớ chắc" (ôn đúng ít nhất 2 lần). Vào <b>Nhà hàng</b> hoặc <b>Khu vui chơi</b> để ôn.</p>`) : ''}
+            : `<p class="meta">🔒 Học thêm mở khi tất cả mục đã học ở mức "nhớ chắc" (ôn đúng ít nhất 2 lần). Vào <b>Quán cà phê</b> hoặc <b>Khu vui chơi</b> để ôn.</p>`) : ''}
           <button class="btn" data-go="home">Về thành phố</button>
         </div>
       </main>`;
@@ -294,7 +308,7 @@ function renderLesson() {
           <div class="card big">
             <div class="logo">🎉</div>
             <h2>Xong bài! Đúng ${right}/${Q.list.length}</h2>
-            <p class="note">Mục trả lời sai sẽ hiện lại ở <b>Nhà hàng</b> (ôn tập) sớm hơn.</p>
+            <p class="note">Mục trả lời sai sẽ hiện lại ở <b>Quán cà phê</b> (ôn tập) sớm hơn.</p>
             <p class="meta">+${L.queue.length * 5} 🪙 tiền học</p>
             <button class="btn primary" data-go="home">Về thành phố</button>
             <button class="btn" data-go="review">Ôn tập ngay</button>
@@ -381,7 +395,7 @@ function renderReview() {
   }
   const R = ctx;
   if (!R.queue.length || R.idx >= R.queue.length) {
-    return `${backbar('Nhà hàng · Ôn tập')}
+    return `${backbar('Quán cà phê · Ôn tập')}
       <main class="page center"><div class="card big">
         <div class="logo">🍜</div>
         <h2>${R.total ? `Ôn xong! Đúng ${R.right}/${R.total}` : 'Chưa có thẻ nào đến hạn ôn'}</h2>
@@ -391,7 +405,7 @@ function renderReview() {
       </div></main>`;
   }
   if (!R.q) { R.q = makeQuestion(R.queue[R.idx]); { const t = R.q.autoSay; if (t) setTimeout(() => speak(t), 300); } }
-  return `${backbar('Nhà hàng · Ôn tập')}
+  return `${backbar('Quán cà phê · Ôn tập')}
     <main class="page">
       <div class="progress"><i style="width:${(R.idx / R.queue.length) * 100}%"></i></div>
       <div class="count">${R.idx + 1}/${R.queue.length} · ${TYPE_LABEL[info(R.q.id).type]}</div>
@@ -548,7 +562,8 @@ setInterval(() => {
 // ================= Chợ =================
 function session() { return Math.floor(Date.now() / (4 * 3600 * 1000)); }
 function rand(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
-function priceOf(g) { return Math.round(g.base * (0.65 + 0.7 * rand(`${g.id}:${st().city}:${session()}`))); }
+function cityFactor(g, city) { return g.cheap.includes(city) ? 0.6 : g.dear.includes(city) ? 1.45 : 1.0; }
+function priceOf(g) { const c = st().city; return Math.max(1, Math.round(g.base * cityFactor(g, c) * (0.8 + 0.4 * rand(`${g.id}:${c}:${session()}`)))); }
 function nextSessionIn() { const ms = (session() + 1) * 4 * 3600 * 1000 - Date.now(); const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000); return `${h} giờ ${m} phút`; }
 
 function renderMarket() {
@@ -556,19 +571,19 @@ function renderMarket() {
   const canHaggle = learnedWordIds().length >= 4;
   const rows = GOODS.map((g) => {
     const p = priceOf(g), own = s.bag[g.id] || { qty: 0, cost: 0 };
-    const ratio = p / g.base;
+    const ratio = p / g.base; const local = g.cheap.includes(s.city);
     const tag = ratio < 0.85 ? '<span class="tag good">Rẻ</span>' : ratio > 1.15 ? '<span class="tag hot">Đắt</span>' : '<span class="tag">Bình thường</span>';
     const sellP = Math.round(p * 0.95);
     const pl = own.qty ? (sellP - own.cost) * own.qty : 0;
     return `<div class="card good">
-      <div class="row"><div class="gname"><span class="icon">${g.icon}</span><div><b>${g.name}</b><small>${g.en}</small></div></div><div class="price"><b>${p} 🪙</b>${tag}</div></div>
+      <div class="row"><div class="gname"><span class="icon">${g.icon}</span><div><b>${g.name}</b><small>${g.en} ${speakBtn(g.en)}</small>${local ? '<span class="tag good">Đặc sản nơi này</span>' : ''}</div></div><div class="price"><b>${p} 🪙</b>${tag}</div></div>
       <div class="row meta"><span>Trong kho: <b>${own.qty}</b>${own.qty ? ` · giá vốn ${Math.round(own.cost)}` : ''}</span>${own.qty ? `<span class="${pl >= 0 ? 'up' : 'down'}">${pl >= 0 ? 'Lời' : 'Lỗ'} ${fmt(Math.abs(pl))} nếu bán</span>` : ''}</div>
       <div class="row gap"><button class="btn small" data-trade="buy:${g.id}">Mua</button><button class="btn small" data-trade="sell:${g.id}" ${own.qty ? '' : 'disabled'}>Bán</button></div>
     </div>`;
   }).join('');
-  return `${header()}${backbar('Chợ Bangkok')}
+  return `${header()}${backbar('Chợ ' + CITIES.find((c) => c.id === s.city).name)}
     <main class="page">
-      <div class="card hint">🕓 Giá đổi mỗi phiên chợ (4 tiếng). Phiên sau: <b>${nextSessionIn()}</b>. Mua lúc <b>Rẻ</b>, giữ hàng, bán lúc <b>Đắt</b>.<br>
+      <div class="card hint">🕓 Giá đổi mỗi phiên chợ (4 tiếng). Phiên sau: <b>${nextSessionIn()}</b>. Mua <b>đặc sản</b> nơi này giá rẻ, bay sang nước khác bán giá <b>Đắt</b> để lời to.<br>
       ${canHaggle ? '🗣️ Mỗi lần mua/bán được <b>mặc cả bằng tiếng Anh</b>: trả lời đúng thì giá tốt hơn 10%.' : '🗣️ Học đủ 4 từ để mở tính năng mặc cả bằng tiếng Anh.'}</div>
       ${rows}
       <p class="meta center">Tổng lời từ buôn bán: <b>${fmt(s.totals.profit)} 🪙</b></p>
@@ -629,7 +644,7 @@ function renderAirport() {
     <main class="page">
       <p class="note">Muốn bay sang thành phố mới cần <b>đủ xu mua vé</b> và <b>đủ số từ nhớ chắc</b> (ôn đúng ít nhất 2 lần). Bạn đang có <b>${solid}</b> từ nhớ chắc.</p>
       <div class="route">
-      ${CITIES.map((c, i) => {
+      ${ROUTE.map((id) => CITIES.find((c) => c.id === id)).map((c, i) => {
         const here = s.city === c.id, been = s.visited.includes(c.id);
         let action = '';
         if (here) action = '<span class="tag good">Bạn đang ở đây</span>';
@@ -709,8 +724,101 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.0 · Giai đoạn 1</p>
+    <p class="meta center">Phiên bản 1.1 · 5 thành phố</p>
   </main>${tabbar()}`;
+}
+
+
+// ================= Ảnh từ Wikipedia / Wikimedia Commons =================
+const IMG_KEY = 'english-trader-img-v1';
+let imgCache = {};
+try { imgCache = JSON.parse(localStorage.getItem(IMG_KEY)) || {}; } catch { imgCache = {}; }
+
+async function wikiImage(q) {
+  if (imgCache[q] !== undefined) return imgCache[q];
+  const url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=800&gsrsearch=' + encodeURIComponent(q);
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    const page = data.query && Object.values(data.query.pages)[0];
+    const val = page && page.thumbnail ? { src: page.thumbnail.source, file: page.pageimage, title: page.title } : null;
+    imgCache[q] = val;
+    localStorage.setItem(IMG_KEY, JSON.stringify(imgCache));
+    return val;
+  } catch { return null; } // mất mạng: giữ biểu tượng emoji
+}
+
+function photoBox(q, icon) {
+  return `<div class="photo" data-wiki="${esc(q)}"><span class="ph-icon">${icon}</span></div>`;
+}
+
+function fillPhotos() {
+  document.querySelectorAll('.photo[data-wiki]:not([data-done])').forEach(async (el) => {
+    el.dataset.done = '1';
+    const img = await wikiImage(el.dataset.wiki);
+    if (!img || !el.isConnected) return;
+    el.innerHTML = `<img src="${esc(img.src)}" alt="${esc(img.title)}" loading="lazy">
+      <a class="credit" href="https://en.wikipedia.org/wiki/File:${encodeURIComponent(img.file || '')}" target="_blank" rel="noopener">Ảnh: Wikimedia Commons ↗</a>`;
+  });
+}
+
+const cityOf = () => CITIES.find((c) => c.id === st().city);
+
+// ================= Ngắm cảnh =================
+function renderSights() {
+  const c = cityOf();
+  const list = SIGHTS[c.id] || [];
+  return `${header()}${backbar('Ngắm cảnh ' + c.name)}
+    <main class="page">
+      <p class="note">Những nơi nên ghé ở ${c.flag} ${c.name}. Bấm 🔊 để nghe câu tiếng Anh hay dùng ở đó.</p>
+      ${list.map((x) => `
+        <div class="card sight">
+          ${photoBox(x.q, x.icon)}
+          <div class="sight-body">
+            <h3>${esc(x.en)} ${speakBtn(x.en)}</h3>
+            <div class="meta"><b>${esc(x.vi)}</b></div>
+            <p class="note">${esc(x.about)}</p>
+            <div class="example"><div class="en">${esc(x.say[0])} ${speakBtn(x.say[0])}</div><div class="vi">${esc(x.say[1])}</div></div>
+          </div>
+        </div>`).join('')}
+      <p class="meta center">Ảnh lấy từ Wikipedia / Wikimedia Commons (giấy phép tự do). Bấm "Ảnh" để xem tác giả.</p>
+    </main>`;
+}
+
+// ================= Nhà hàng: món ăn & gọi món =================
+function renderFood() {
+  const c = cityOf();
+  const tab = ctx.tab || 'menu';
+  const list = DISHES[c.id] || [];
+  const tabs = `<div class="seg"><button class="${tab === 'menu' ? 'on' : ''}" data-tab="menu">🍽️ Món đặc sản</button><button class="${tab === 'ask' ? 'on' : ''}" data-tab="ask">🗣️ Gọi món theo khẩu vị</button></div>`;
+  let body = '';
+  if (tab === 'menu') {
+    body = `<p class="note">Món nên thử ở ${c.flag} ${c.name}. Bấm vào món để xem cách mô tả và gọi món bằng tiếng Anh.</p>
+      <div class="dish-grid">${list.map((d, i) => `
+        <button class="dish" data-dish="${i}">${photoBox(d.q, d.icon)}<b>${esc(d.en)}</b><small>${esc(d.native)}</small></button>`).join('')}</div>`;
+  } else {
+    body = `<div class="card"><h3>👅 Từ chỉ vị & yêu cầu</h3>
+        <div class="chips">${TASTE_WORDS.map(([en, ipa, vi]) => `<button class="chip" data-say="${esc(en)}"><b>${esc(en)}</b> <small>${esc(ipa)}</small><span>${esc(vi)}</span></button>`).join('')}</div></div>
+      ${REQUESTS.map((g) => `<div class="card"><h3>${esc(g.group)}</h3>
+        <div class="phrases">${g.items.map(([en, vi]) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div><div class="vi">${esc(vi)}</div></div>`).join('')}</div></div>`).join('')}`;
+  }
+  return `${header()}${backbar('Nhà hàng ' + c.name)}
+    <main class="page">${tabs}${body}</main>
+    ${sheet && sheet.dish != null ? dishSheet(list[sheet.dish]) : ''}`;
+}
+
+function dishSheet(d) {
+  return `<div class="sheet-bg" data-act="sheet-close"></div><div class="sheet tall">
+    ${photoBox(d.q, d.icon)}
+    <div><h2>${esc(d.en)} ${speakBtn(d.en)}</h2><div class="meta">${esc(d.native)}</div></div>
+    <p class="note">${esc(d.vi)}</p>
+    <div class="card"><div class="q-label">📝 Mô tả món bằng tiếng Anh</div>
+      <div class="example"><div class="en">${esc(d.desc[0])} ${speakBtn(d.desc[0])}</div><div class="vi">${esc(d.desc[1])}</div></div></div>
+    <div class="card"><div class="q-label">🗣️ Gọi món cho hợp khẩu vị</div>
+      <div class="example"><div class="en">${esc(d.ask[0])} ${speakBtn(d.ask[0])}</div><div class="vi">${esc(d.ask[1])}</div></div></div>
+    <button class="btn" data-tab="ask">Xem thêm câu yêu cầu khẩu vị</button>
+    <button class="btn" data-act="sheet-close">Đóng</button>
+  </div>`;
 }
 
 // ================= Vẽ màn hình =================
@@ -718,8 +826,9 @@ function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
+  fillPhotos();
 }
 
 // ================= Xử lý chạm =================
@@ -791,6 +900,8 @@ document.addEventListener('click', (e) => {
     sheet.qty = Math.max(1, Math.min(max, sheet.qty + +d.qty)); render(); return;
   }
   if (d.fly) { fly(d.fly); return; }
+  if (d.tab) { ctx = { tab: d.tab }; sheet = null; render(); window.scrollTo(0, 0); return; }
+  if (d.dish != null) { sheet = { dish: +d.dish }; render(); return; }
 
   switch (d.act) {
     case 'start': {

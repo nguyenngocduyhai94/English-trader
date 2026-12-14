@@ -199,3 +199,30 @@ ol.meta { padding-left: 20px; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-b)); transform: translate(-50%, 20px); background: var(--text); color: #fff; padding: 12px 18px; border-radius: 12px;
   font-size: 15px; z-index: 50; opacity: 0; transition: all .25s ease; max-width: 90vw; text-align: center; box-shadow: var(--sh-m); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Ngắm cảnh & Nhà hàng ---------- */
+.photo { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; background: linear-gradient(135deg, #f0fdf4, #e2e8f0);
+  display: flex; align-items: center; justify-content: center; }
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph-icon { font-size: 48px; }
+.credit { position: absolute; right: 6px; bottom: 6px; font-size: 11px; background: rgba(255, 255, 255, .88); color: var(--sub); padding: 2px 8px; border-radius: 6px; text-decoration: none; }
+.card.sight { padding: 0; overflow: hidden; }
+.card.sight .photo { border-radius: 0; }
+.sight-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 8px; }
+.sight-body h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.seg { display: flex; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: none; font-weight: 600; color: var(--sub); font-size: 15px; }
+.seg button.on { background: var(--green); color: #fff; }
+.dish-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dish { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 8px 12px; text-align: left; display: flex; flex-direction: column; gap: 4px;
+  box-shadow: var(--sh); transition: transform .25s ease, box-shadow .25s ease; }
+.dish .photo { aspect-ratio: 1 / 1; margin-bottom: 4px; }
+.dish .credit { display: none; }
+.dish small { font-size: 12px; }
+.sheet .photo { aspect-ratio: 16 / 10; flex-shrink: 0; }
+.sheet h2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.chip { border: 1px solid var(--line); background: #f8fafc; border-radius: 10px; padding: 8px 10px; text-align: left; display: flex; flex-direction: column; min-width: 30%; flex: 1 1 30%; }
+.chip small { font-size: 11px; } .chip span { font-size: 13px; color: var(--green-d); }
+.phrases { display: grid; gap: 12px; margin-top: 8px; }
+@media (hover: hover) { .dish:hover { transform: translateY(-2px); box-shadow: var(--sh-m); } }

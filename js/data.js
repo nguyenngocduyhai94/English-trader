@@ -6,6 +6,8 @@
 //  rồi chèn id vào CURRICULUM theo thứ tự học.
 // =============================================================
 
+import { AFFIXES2, ROOTS2, WORDS2, CITY_CURRICULUM } from './world.js';
+
 const ETY = (w) => `https://www.etymonline.com/word/${w}`;
 
 // ---------- Tiền tố & hậu tố ----------
@@ -266,14 +268,12 @@ export const WORDS = {
     ex: ['Can you give me a discount?', 'Bớt cho tôi chút được không?'] },
 };
 
-// Gắn id vào từng mục
-for (const [id, w] of Object.entries(WORDS)) w.id = id;
 
 // ---------- Thứ tự học (xen kẽ) ----------
 // a:xxx = tiền tố/hậu tố; r:xxx = giới thiệu gốc từ; w:xxx = từ
 // Mỗi ngày mở ~10 mục mới. Gốc từ luôn đứng trước các từ của nó;
 // tiền tố/hậu tố luôn được học trước khi xuất hiện trong từ.
-export const CURRICULUM = [
+const BANGKOK = [
   // Ngày 1
   'a:re-', 'a:pre-', 'r:view', 'w:review', 'w:preview', 'a:-er', 'w:viewer', 'w:ticket', 'w:luggage', 'w:passport',
   // Ngày 2
@@ -290,22 +290,43 @@ export const CURRICULUM = [
   'r:trade', 'w:trader', 'r:travel', 'w:traveler', 'w:discount',
 ];
 
+
+// ---------- Gộp nội dung các thành phố ----------
+Object.assign(AFFIXES, AFFIXES2);
+Object.assign(ROOTS, ROOTS2);
+Object.assign(WORDS, WORDS2);
+for (const [id, w] of Object.entries(WORDS)) w.id = id;
+
+// Lộ trình: thứ tự thành phố
+export const ROUTE = ['bangkok', 'shanghai', 'tokyo', 'amsterdam', 'newyork'];
+const PER_CITY = { bangkok: BANGKOK, ...CITY_CURRICULUM };
+export const CURRICULUM = ROUTE.flatMap((c) => PER_CITY[c]);
+export const ITEM_CITY = {};
+for (const c of ROUTE) for (const id of PER_CITY[c]) ITEM_CITY[id] = c;
+
 // ---------- Game: thành phố & hàng hóa ----------
 export const CITIES = [
   { id: 'bangkok', name: 'Bangkok', country: 'Thái Lan', flag: '🇹🇭', ticket: 0, needWords: 0, ready: true,
-    blurb: 'Chợ nổi, lụa Thái, gạo thơm. Điểm khởi đầu của nhà buôn.' },
-  { id: 'tokyo', name: 'Tokyo', country: 'Nhật Bản', flag: '🇯🇵', ticket: 1500, needWords: 30, ready: false,
-    blurb: 'Đồ điện tử, trà xanh. Nội dung đang soạn.' },
-  { id: 'paris', name: 'Paris', country: 'Pháp', flag: '🇫🇷', ticket: 3000, needWords: 60, ready: false,
-    blurb: 'Nước hoa, rượu vang. Nội dung đang soạn.' },
-  { id: 'newyork', name: 'New York', country: 'Mỹ', flag: '🇺🇸', ticket: 5000, needWords: 100, ready: false,
-    blurb: 'Trung tâm tài chính thế giới. Nội dung đang soạn.' },
+    blurb: 'Chợ nổi, chùa vàng, đồ ăn đường phố. Điểm khởi đầu của nhà buôn.' },
+  { id: 'shanghai', name: 'Thượng Hải', country: 'Trung Quốc', flag: '🇨🇳', ticket: 800, needWords: 30, ready: true,
+    blurb: 'Cảng công-te-nơ lớn nhất thế giới, nhà máy và hợp đồng.' },
+  { id: 'tokyo', name: 'Tokyo', country: 'Nhật Bản', flag: '🇯🇵', ticket: 1200, needWords: 55, ready: true,
+    blurb: 'Tàu điện, đền chùa, công nghệ và mì ramen.' },
+  { id: 'amsterdam', name: 'Amsterdam', country: 'Hà Lan', flag: '🇳🇱', ticket: 1800, needWords: 80, ready: true,
+    blurb: 'Kênh đào, xe đạp, hoa tulip và ngân hàng.' },
+  { id: 'newyork', name: 'New York', country: 'Mỹ', flag: '🇺🇸', ticket: 2500, needWords: 100, ready: true,
+    blurb: 'Phố Wall, đầu tư, siêu thị và pizza.' },
 ];
 
-// Giá gốc (xu) ở Bangkok. Giá thực tế dao động theo từng "phiên chợ" (4 tiếng/phiên).
+// Hàng hóa: rẻ ở nơi sản xuất (cheap), đắt ở nơi xa (dear). Mua rẻ chỗ này, bay đi bán đắt chỗ khác.
 export const GOODS = [
-  { id: 'rice',   name: 'Gạo thơm',   en: 'rice',   icon: '🌾', base: 40 },
-  { id: 'silk',   name: 'Lụa Thái',   en: 'silk',   icon: '🧣', base: 120 },
-  { id: 'spice',  name: 'Gia vị',     en: 'spices', icon: '🌶️', base: 70 },
-  { id: 'mango',  name: 'Xoài sấy',   en: 'dried mango', icon: '🥭', base: 55 },
+  { id: 'rice',   name: 'Gạo thơm',    en: 'rice',        icon: '🌾', base: 40,  cheap: ['bangkok'],   dear: ['tokyo', 'amsterdam'] },
+  { id: 'silk',   name: 'Lụa',         en: 'silk',        icon: '🧣', base: 120, cheap: ['shanghai'],  dear: ['newyork', 'amsterdam'] },
+  { id: 'spice',  name: 'Gia vị',      en: 'spices',      icon: '🌶️', base: 70,  cheap: ['bangkok'],   dear: ['amsterdam', 'newyork'] },
+  { id: 'mango',  name: 'Xoài sấy',    en: 'dried mango', icon: '🥭', base: 55,  cheap: ['bangkok'],   dear: ['tokyo', 'newyork'] },
+  { id: 'tea',    name: 'Trà xanh',    en: 'green tea',   icon: '🍵', base: 80,  cheap: ['shanghai', 'tokyo'], dear: ['amsterdam', 'newyork'] },
+  { id: 'camera', name: 'Máy ảnh',     en: 'camera',      icon: '📷', base: 300, cheap: ['tokyo'],     dear: ['bangkok', 'amsterdam'] },
+  { id: 'cheese', name: 'Phô mai',     en: 'cheese',      icon: '🧀', base: 90,  cheap: ['amsterdam'], dear: ['bangkok', 'shanghai', 'tokyo'] },
+  { id: 'tulip',  name: 'Củ hoa tulip', en: 'tulip bulbs', icon: '🌷', base: 60,  cheap: ['amsterdam'], dear: ['tokyo', 'newyork'] },
+  { id: 'coffee', name: 'Cà phê hạt',  en: 'coffee beans', icon: '☕', base: 100, cheap: ['newyork'],  dear: ['shanghai', 'tokyo'] },
 ];
