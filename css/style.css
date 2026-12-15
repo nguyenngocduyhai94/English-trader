@@ -258,3 +258,6 @@ mark.err sup { color: var(--red); font-weight: 700; margin-left: 1px; }
 h3.sec { margin: 16px 4px 8px; font-size: 16px; }
 .wcredit { font-size: 12px; margin-top: 10px; }
 .fixbox { margin: 10px 0 4px; padding: 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+.why { margin: 4px 0 2px; font-size: 15px; line-height: 1.45; }
+.natural { margin-top: 12px; }
+.natural .example { margin: 8px 0; }

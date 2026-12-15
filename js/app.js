@@ -2,6 +2,7 @@ import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS, ROUTE, ITEM_CITY } fr
 import { SIGHTS, DISHES, TASTE_WORDS, REQUESTS } from './travel.js';
 import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
 import { IPA } from './ipa.js';
+import { naturalRewrites, topicMatches } from './phrasebank.js';
 import * as S from './store.js';
 import { speak, canSpeak } from './speech.js';
 
@@ -785,7 +786,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.4 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.5 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -1031,6 +1032,52 @@ const LT_RULE_VI = {
   MISSING_VERB_AFTER_WHAT: 'Câu có vẻ thiếu động từ.',
 };
 
+
+const LT_CAT_VI = {
+  GRAMMAR: 'Cấu trúc ngữ pháp ở chỗ này chưa đúng, so với gợi ý sửa bên dưới để thấy khác ở đâu.',
+  PUNCTUATION: 'Dấu câu đặt chưa đúng.',
+  CASING: 'Chữ hoa / thường chưa đúng (đầu câu, tên riêng và chữ "I" phải viết hoa).',
+  CONFUSED_WORDS: 'Hai từ dễ nhầm: cách viết hoặc âm gần giống nhưng nghĩa khác nhau.',
+  REDUNDANCY: 'Có từ bị thừa hoặc lặp ý.',
+  STYLE: 'Câu không sai nhưng chưa tự nhiên.',
+  COLLOCATIONS: 'Hai từ này thường không đi với nhau trong tiếng Anh.',
+  TYPOGRAPHY: 'Lỗi trình bày (khoảng trắng, dấu nháy…).',
+  SEMANTICS: 'Ý nghĩa chỗ này có vẻ không hợp lý.',
+};
+const VI_MARKS = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+function spellWhy(a, b) {
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  let p = 0; while (p < x.length && p < y.length && x[p] === y[p]) p++;
+  let q = 0; while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
+  const ma = x.slice(p, x.length - q), mb = y.slice(p, y.length - q);
+  let d;
+  if (!ma) d = `thiếu chữ "${mb}"`;
+  else if (!mb) d = `thừa chữ "${ma}"`;
+  else if (ma.length === 2 && ma === [...mb].reverse().join('')) d = `đảo thứ tự hai chữ: "${ma}" phải là "${mb}"`;
+  else d = `viết "${ma}" nhưng đúng là "${mb}"`;
+  return `Bạn viết "${a}", đúng là "${b}": ${d}.${b.includes("'") && !a.includes("'") ? ' Dạng rút gọn luôn có dấu nháy (\').' : ''}`;
+}
+function whyWrong(m, text) {
+  const span = text.slice(m.offset, m.offset + m.length);
+  if (VI_MARKS.test(span)) return `Chữ "${span}" đang bị dính dấu tiếng Việt (bàn phím đang bật Telex/VNI). Tiếng Anh không có dấu: chuyển bàn phím sang English (bấm 🌐) rồi gõ lại${m.reps[0] ? ` thành "${m.reps[0]}"` : ''}.`;
+  if (m.cat === 'TYPOS' && m.reps[0]) return spellWhy(span, m.reps[0]);
+  if (LT_RULE_VI[m.rule]) return LT_RULE_VI[m.rule];
+  if (m.cat === 'TYPOS') return 'Từ này có vẻ viết sai chính tả.';
+  return LT_CAT_VI[m.cat] || 'Chỗ này chưa đúng, xem gợi ý sửa bên dưới.';
+}
+function naturalHtml(base) {
+  const rw = naturalRewrites(base);
+  const topics = topicMatches(base);
+  if (!rw.length && !topics.length) return '';
+  const seen = new Set(rw.map((r) => r[0].toLowerCase()));
+  return `<div class="card natural">
+    <div class="fb-title">🗣️ Nói tự nhiên hơn</div>
+    ${rw.map(([en, why]) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div>${ipaRuby(en)}<div class="vi">💬 ${esc(why)}</div></div>`).join('')}
+    ${topics.map((t) => { const list = t.say.filter(([en]) => !seen.has(en.toLowerCase())); return list.length ? `<div class="q-label">Câu mẫu người bản xứ hay nói · chủ đề ${esc(t.name)}</div>${list.map(([en, vi]) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div><div class="vi">${esc(vi)}</div></div>`).join('')}` : ''; }).join('')}
+    <p class="meta wcredit">Gợi ý lấy từ bộ câu mẫu và quy tắc có sẵn trong app (không dùng AI), nên chỉ có khi câu thuộc các mẫu / chủ đề quen thuộc.</p>
+  </div>`;
+}
+
 function writeWordPool() {
   return Object.keys(st().items).filter((id) => id.startsWith('w:') || id.startsWith('t:'));
 }
@@ -1137,11 +1184,12 @@ function renderWrite() {
       ${!R.used && !R.usedFixed ? `<p class="note">⚠️ Câu chưa dùng từ <b>${esc(tg.en)}</b>. Thử viết lại có từ này nhé.</p>` : ''}
       ${R.matches.length ? `<div class="wtext">${markedText(R.checked, R.matches)}</div>
         ${R.fixed ? `<div class="fixbox"><div class="q-label">💡 Câu gợi ý sau khi sửa hết lỗi:</div><div class="example"><div class="en">${esc(R.fixed)} ${speakBtn(R.fixed)}</div>${ipaRuby(R.fixed)}</div><button class="btn" data-act="w-usefix">Dùng câu này</button></div>` : ''}
-        <ol class="errs">${sorted.map((m) => { const i = R.matches.indexOf(m); return `<li><span class="tag">${esc(LT_CAT[m.cat] || 'Khác')}</span> ${esc(LT_RULE_VI[m.rule] || (m.cat === 'TYPOS' ? 'Từ này có vẻ viết sai chính tả.' : ''))}
+        <ol class="errs">${sorted.map((m) => { const i = R.matches.indexOf(m); return `<li><span class="tag">${esc(LT_CAT[m.cat] || 'Khác')}</span>
+          <div class="why">❓ <b>Vì sao sai:</b> ${esc(whyWrong(m, R.checked))}</div>
           <div class="meta">${esc(m.msg)}</div>
           ${m.reps.length ? `<div class="reps">Sửa thành: ${m.reps.map((r) => `<button class="chip sm" data-fix="${i}" data-rep="${esc(r)}">${esc(r) || '(bỏ)'}</button>`).join('')}</div>` : ''}</li>`; }).join('')}</ol>` : `<div class="example"><div class="en">${esc(R.checked)} ${speakBtn(R.checked)}</div>${ipaRuby(R.checked)}</div>`}
       <p class="meta wcredit">Sửa lỗi bởi LanguageTool. Máy chỉ bắt lỗi chính tả, ngữ pháp phổ biến; có thể bỏ sót (vd thiếu a/an/the) và chưa chấm được câu có đúng ý hay không.</p>
-    </div>`;
+    </div>${naturalHtml(R.fixed || R.checked)}`;
   const hist = (st().writings || []).slice(0, 5);
   return `${header()}${backbar('✍️ Góc viết', 'home')}<main class="page">
     <div class="card q">
