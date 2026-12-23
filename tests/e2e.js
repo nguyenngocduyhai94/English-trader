@@ -1,0 +1,139 @@
+// Mở app thật bằng trình duyệt và đi lại các luồng từng lỗi. Chạy: npm run test:e2e
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { CURRICULUM, WORDS } from '../js/data.js';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', svg: 'image/svg+xml' };
+const server = createServer(async (q, r) => {
+  const path = q.url.split('?')[0];
+  try {
+    const f = path === '/' ? '/index.html' : path;
+    const body = await readFile(new URL(`..${f}`, import.meta.url));
+    r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'application/octet-stream' }).end(body);
+  } catch { r.writeHead(404).end('not found'); }
+}).listen(0);
+const URL_ = `http://localhost:${server.address().port}/`;
+const KEY = 'english-trader-v1', DAY = 864e5;
+const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Tiến độ đúng dạng bản 1.5 (không có trường mới nào)
+const old = (over = {}) => ({ v: 1, name: 'Cũ', createdAt: 1, coins: 1000, city: 'bangkok', visited: ['bangkok'], cursor: 30,
+  items: Object.fromEntries(CURRICULUM.slice(0, 30).map((id) => [id, { box: 2, due: Date.now() + DAY, right: 2, wrong: 0, added: Date.now() - 5 * DAY }])),
+  daily: { date: today, learned: 0, reviewed: 0, seconds: 0, done: false }, streak: { count: 3, last: null }, bag: {}, totals: { profit: 0, games: 0 }, ...over });
+
+const browser = await chromium.launch();
+const errors = [];
+async function open(state, opts = {}) {
+  const c = await browser.newContext({ viewport: { width: 393, height: 852 }, ...opts });
+  await c.route('**/w/api.php**', (r) => r.abort());
+  await c.addInitScript(([k, s]) => { if (s && !localStorage.getItem(k)) localStorage.setItem(k, s); }, [KEY, state && JSON.stringify(state)]);
+  const p = await c.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(URL_);
+  return p;
+}
+const saved = (p) => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
+const go = (p, name) => p.evaluate((n) => { const e = document.createElement('button'); e.dataset.go = n; document.body.append(e); e.click(); e.remove(); }, name);
+async function card(p) { // học xong một thẻ
+  if (await p.locator('[data-guess]').count()) await p.locator('[data-guess]').first().click();
+  if (await p.locator('[data-act=reveal]').count()) await p.locator('[data-act=reveal]').click();
+  await p.locator('[data-act=lesson-next]').click();
+}
+const step = async (name, fn) => { await fn(); console.log('✓', name); };
+
+await step('bỏ dở bài thì học tiếp đúng thẻ; bỏ dở kiểm tra không mất từ', async () => {
+  const p = await open(old());
+  await go(p, 'lesson');
+  for (let i = 0; i < 4; i++) await card(p);
+  await p.reload(); await go(p, 'lesson');
+  assert.match(await p.locator('.count').innerText(), /^5\/10/);
+  for (let i = 0; i < 6; i++) await card(p);
+  await p.locator('[data-ans]').first().click();
+  await p.reload();
+  const s = await saved(p);
+  assert.equal(s.cursor, 40); assert.equal(s.lesson, null);
+  assert.ok(CURRICULUM.slice(0, 40).every((id) => s.items[id]));
+});
+
+await step('tiến độ bản cũ: tìm lại từ mất, báo một lần, xu và chuỗi giữ nguyên', async () => {
+  const st = old(); for (const id of CURRICULUM.slice(20, 27)) delete st.items[id];
+  const p = await open(st);
+  await p.locator('.toast', { hasText: 'tìm lại 7 mục' }).waitFor();
+  const s = await saved(p);
+  assert.ok(CURRICULUM.slice(0, 30).every((id) => s.items[id]));
+  assert.equal(s.coins, 1000); assert.equal(s.recovered, undefined);
+  await p.reload(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('.toast', { hasText: 'tìm lại' }).count(), 0);
+});
+
+await step('học thêm 5 mục mở được khi đã nhớ bài cũ', async () => {
+  const p = await open(old({ daily: { date: today, learned: 10, reviewed: 0, seconds: 0, done: false } }));
+  await go(p, 'lesson'); await p.locator('[data-act=extra]').click();
+  assert.match(await p.locator('.count').innerText(), /^1\/5/);
+});
+
+await step('đáp án tiếng Việt không có IPA', async () => {
+  const items = Object.fromEntries(CURRICULUM.slice(0, 30).map((id) => [id, { box: 0, due: 1, right: 0, wrong: 0, added: 1 }]));
+  const p = await open(old({ items }));
+  await go(p, 'review');
+  const meanings = new Set(Object.values(WORDS).map((w) => w.meaning));
+  for (let i = 0; i < 25; i++) {
+    for (const o of await p.locator('[data-ans]').all()) {
+      const text = await o.evaluate((e) => e.firstChild.textContent);
+      if (meanings.has(text)) assert.equal(await o.locator('.opt-ipa').count(), 0, text);
+    }
+    await p.locator('[data-ans]').first().click(); await p.locator('[data-act=review-next]').click();
+  }
+});
+
+await step('chợ: bỏ ngang mặc cả thì món đó hết mặc cả; bán ngay tại chỗ không lời', async () => {
+  const p = await open(old());
+  await go(p, 'market');
+  const buy = p.locator('[data-trade^="buy"]').first();
+  await buy.click();
+  await p.locator('[data-act=trade-go]', { hasText: 'Mặc cả' }).click();
+  await p.locator('.sheet-bg').click({ position: { x: 10, y: 10 } });
+  await buy.click();
+  assert.match(await p.locator('[data-act=trade-go]').innerText(), /Chốt giao dịch/);
+  await p.locator('[data-act=trade-go]').click();
+  assert.ok((await saved(p)).coins < 1000);
+});
+
+await step('khôi phục bằng mã ở màn hình chào và hỏi lại khi đang có tiến độ', async () => {
+  const code = Buffer.from(JSON.stringify(old({ coins: 4321 }))).toString('base64');
+  const p = await open(null);
+  await p.locator('[data-act=import]').click();
+  await p.fill('#importcode', 'abc'); await p.locator('[data-act=import-go]').click();
+  await p.locator('.toast', { hasText: 'Mã bị thiếu' }).waitFor();
+  assert.equal(await saved(p), null);
+  await p.fill('#importcode', code); await p.locator('[data-act=import-go]').click();
+  await p.waitForTimeout(200); assert.equal((await saved(p)).coins, 4321);
+
+  const q = await open(old());
+  await go(q, 'profile'); await q.locator('[data-act=import]').click(); await q.fill('#importcode', code);
+  let msg = ''; q.once('dialog', (x) => { msg = x.message(); x.dismiss(); });
+  await q.locator('[data-act=import-go]').click(); assert.match(msg, /30 mục đã học/); assert.equal((await saved(q)).coins, 1000);
+  q.once('dialog', (x) => x.accept());
+  await q.locator('[data-act=import-go]').click(); await q.waitForTimeout(200); assert.equal((await saved(q)).coins, 4321);
+});
+
+await step('chạy được khi mất mạng', async () => {
+  const p = await open(old());
+  // app chỉ tự đăng ký khi chạy https, ở đây đăng ký hộ
+  await p.evaluate(async () => { await navigator.serviceWorker.register('./sw.js'); await navigator.serviceWorker.ready; });
+  await p.waitForFunction(() => navigator.serviceWorker.controller);
+  await p.context().setOffline(true); await p.reload();
+  assert.match(await p.locator('main').innerText(), /\S/);
+});
+
+assert.deepEqual(errors, []);
+if (process.env.SHOTS) {
+  const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const w = await open(null, { userAgent: ua }); await w.screenshot({ path: `${process.env.SHOTS}/welcome.png`, fullPage: true });
+  const m = await open(old(), { userAgent: ua }); await m.screenshot({ path: `${process.env.SHOTS}/home.png` });
+  await go(m, 'market'); await m.screenshot({ path: `${process.env.SHOTS}/market.png` });
+}
+await browser.close(); server.close();

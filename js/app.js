@@ -4,6 +4,7 @@ import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
 import { IPA } from './ipa.js';
 import { naturalRewrites, topicMatches } from './phrasebank.js';
 import * as S from './store.js';
+import { tooClose, unitPrice, firstIpa } from './logic.js';
 import { speak, canSpeak } from './speech.js';
 
 const $app = document.getElementById('app');
@@ -33,12 +34,12 @@ const TYPE_LABEL = { prefix: 'Tiền tố', suffix: 'Hậu tố', root: 'Gốc t
 
 const learnedWordIds = () => Object.keys(st().items).filter((id) => id.startsWith('w:'));
 
-function toast(msg) {
+function toast(msg, ms = 2200) {
   const el = document.createElement('div');
   el.className = 'toast'; el.textContent = msg;
   document.body.appendChild(el);
   setTimeout(() => el.classList.add('show'), 10);
-  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 2200);
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, ms);
 }
 
 function addCoins(n) { st().coins += n; S.save(); }
@@ -181,11 +182,11 @@ function makeQuestion(id, forceKind) {
     if (it.type === 'word' || it.type === 'memo') kind = pick(canSpeak() ? ['en2vi', 'vi2en', 'listen'] : ['en2vi', 'vi2en'], 1)[0];
     else kind = 'en2vi';
   }
-  const distract = pick(pool.filter((x) => x.vi !== it.vi && x.en !== it.en), 3);
+  const distract = pick(pool.filter((x) => x.en !== it.en && !tooClose(it, x)), 3);
   const opts = shuffle([it, ...distract]);
   if (kind === 'en2vi') {
     const label = it.type === 'prefix' ? 'Tiền tố này nghĩa là?' : it.type === 'suffix' ? 'Hậu tố này nghĩa là?' : it.type === 'root' ? 'Gốc từ này nghĩa là?' : 'Từ này nghĩa là?';
-    return { id, kind, prompt: `<div class="q-label">${label}</div><div class="q-word">${esc(it.en)}</div>${it.type === 'word' || it.type === 'memo' ? `<div class="ipa">${esc(it.data.ipa)} ${speakBtn(it.en)}</div>` : ''}`, opts: opts.map((o) => ({ text: o.vi, ok: o.id === id })), say: (it.type === 'word' || it.type === 'memo') ? it.en : null };
+    return { id, kind, prompt: `<div class="q-label">${label}</div><div class="q-word">${esc(it.en)}</div>${it.type === 'word' || it.type === 'memo' ? `<div class="ipa">${esc(it.data.ipa)} ${speakBtn(it.en)}</div>` : ''}`, opts: opts.map((o) => ({ text: o.vi, ok: o.id === id, noIpa: true })), say: (it.type === 'word' || it.type === 'memo') ? it.en : null };
   }
   if (kind === 'vi2en') {
     return { id, kind, prompt: `<div class="q-label">Từ tiếng Anh nào nghĩa là</div><div class="q-word vi">${esc(it.vi)}</div>`, opts: opts.map((o) => ({ text: o.en, ok: o.id === id })) };
@@ -210,12 +211,19 @@ function wordIpa(w) {
   }
   const k = w.toLowerCase().replace(/’/g, "'").replace(/^[^a-z]+|[^a-z']+$/g, '').replace(/^'+|'+$/g, '');
   if (!k) return '';
-  const hit = VOCAB_IPA[k] || IPA[k];
+  const hit = firstIpa(VOCAB_IPA[k] || IPA[k]);
   if (hit) return hit;
   if (k.includes('-')) { const parts = k.split('-').map(wordIpa); if (parts.every(Boolean)) return '/' + parts.map((x) => x.replace(/\//g, '')).join('-') + '/'; }
   return '';
 }
 const isEnglish = (t) => /[a-z]/i.test(t) && !/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i.test(t);
+// Từ có hai cách đọc (động từ / danh từ): hiện đủ cả hai
+function optIpa(text) {
+  const w = WORDS[text] && WORDS[text].ipa;
+  if (w) return w;
+  const ip = ipaPlain(text);
+  return ip ? `/${ip}/` : '';
+}
 // Dòng IPA gọn (dùng dưới đáp án / mảnh ghép)
 function ipaPlain(text) {
   if (!text || !isEnglish(text)) return '';
@@ -240,8 +248,8 @@ function questionHtml(q, answered) {
       let cls = '';
       if (answered != null) { if (o.ok) cls = 'ok'; else if (i === answered) cls = 'bad'; else cls = 'dim'; }
       if (q.hidden && q.hidden.includes(i) && answered == null) cls = 'gone';
-      const ip = o.noIpa ? '' : ipaPlain(o.text);
-      return `<button class="opt ${cls}" data-ans="${i}" ${answered != null || cls === 'gone' ? 'disabled' : ''}>${esc(o.text)}${ip ? `<small class="opt-ipa">/${esc(ip)}/</small>` : ''}</button>`;
+      const ip = o.noIpa ? '' : optIpa(o.text);
+      return `<button class="opt ${cls}" data-ans="${i}" ${answered != null || cls === 'gone' ? 'disabled' : ''}>${esc(o.text)}${ip ? `<small class="opt-ipa">${esc(ip)}</small>` : ''}</button>`;
     }).join('')}</div>
     ${canHint ? `<button class="hint-btn" data-act="hint">💡 Gợi ý: loại 2 đáp án sai (còn ${st().hints})</button>` : ''}`;
 }
@@ -261,10 +269,13 @@ function renderWelcome() {
     <div class="logo">🧳</div>
     <h1>Thương nhân<br>vòng quanh thế giới</h1>
     <p>Đi buôn khắp thế giới, học tiếng Anh du lịch và kinh tế mỗi ngày 10 phút.</p>
+    ${installHint()}
     <label class="field"><span>Tên nhà buôn của bạn</span>
       <input id="name" maxlength="20" placeholder="Ví dụ: Hải" autocomplete="off"></label>
     <button class="btn primary big" data-act="start">Bắt đầu hành trình ✈️</button>
-    ${installHint()}
+    ${ctx.importing
+      ? `<textarea class="code" id="importcode" aria-label="Mã sao lưu" placeholder="Dán mã vào đây"></textarea><button class="btn" data-act="import-go">Khôi phục</button>`
+      : '<button class="btn" data-act="import">Tôi có mã sao lưu</button>'}
   </div>`;
 }
 
@@ -272,13 +283,15 @@ function isStandalone() { return window.navigator.standalone === true || window.
 
 function installHint() {
   if (isStandalone()) return '';
-  return `<div class="card hint">📲 <b>Cài lên iPhone:</b> mở link này bằng <b>Safari</b> → bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên) → chọn <b>Thêm vào MH chính</b>.</div>`;
+  return `<div class="card hint">📲 <b>Cài lên iPhone:</b> mở link này bằng <b>Safari</b> → bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên) → chọn <b>Thêm vào MH chính</b>.
+    ${st() ? '<br>⚠️ Tiến độ trong Safari <b>không tự chuyển</b> sang app ngoài màn hình chính. Vào <b>Hồ sơ</b> bấm <b>Tạo mã</b> trước, rồi mở app mới và bấm <b>Tôi có mã sao lưu</b>.' : '<br>⚠️ Hãy cài xong rồi mới bắt đầu học trong app ngoài màn hình chính, vì tiến độ học trong Safari <b>không tự chuyển</b> sang.'}</div>`;
 }
 
 // ================= Màn hình: Thành phố =================
 function renderHome() {
   const s = st(), d = s.daily;
   if (s.freezeUsed) { const used = s.freezeUsed, cnt = s.streak.count; setTimeout(() => toast(`🧊 Đã dùng ${used} vé nghỉ phép để giữ chuỗi ${cnt} ngày!`), 300); delete s.freezeUsed; S.save(); }
+  if (s.recovered) { const n = s.recovered; setTimeout(() => toast(`🔧 Đã tìm lại ${n} mục bị mất ở bản cũ. Ôn ở Quán cà phê nhé!`, 5000), 300); delete s.recovered; S.save(); }
   const city = CITIES.find((c) => c.id === s.city);
   const due = S.dueIds().length;
   const target = dailyTarget();
@@ -327,9 +340,15 @@ function renderHome() {
 // ================= Học từ mới (Khách sạn) =================
 function startLesson(extra = false) {
   const s = st();
+  // Đang học dở thì học tiếp từ đúng thẻ đó
+  const L = s.lesson;
+  if (L && Array.isArray(L.queue) && L.queue.length && L.idx < L.queue.length && L.queue.every((id, i) => CURRICULUM[s.cursor + i] === id)) {
+    return { queue: L.queue, idx: L.idx, phase: 'show', quiz: null };
+  }
   let n = Math.max(0, dailyTarget() - s.daily.learned);
   if (extra) n = Math.min(5, availableNew());
   const queue = CURRICULUM.slice(s.cursor, s.cursor + n);
+  s.lesson = queue.length ? { queue, idx: 0 } : null; S.save();
   return { queue, idx: 0, phase: 'show', quiz: null };
 }
 
@@ -340,7 +359,12 @@ function renderLesson() {
   if (!L.queue.length) {
     const more = availableNew() > 0;
     const next = nextLockedCity();
-    const solid = S.allSolid();
+    const lock = S.extraLock();
+    const lockMsg = {
+      max: `Hôm nay đã học ${s.daily.learned} mục, đủ nhiều rồi. Mai học tiếp nhé!`,
+      due: '🔒 Còn thẻ đến hạn. Ôn hết ở <b>Quán cà phê</b> là mở học thêm.',
+      weak: '🔒 Học thêm mở khi nhớ chắc ít nhất 80% bài của các hôm trước. Ôn đúng ở <b>Quán cà phê</b> mỗi ngày để đạt mức này.',
+    };
     return `${backbar('Khách sạn · Học từ mới')}
       <main class="page center">
         <div class="card big">
@@ -348,9 +372,9 @@ function renderLesson() {
           <h2>${more ? 'Hôm nay học đủ mục mới rồi!' : next ? 'Đã học hết bài ở các thành phố đã đến' : 'Đã học hết toàn bộ hành trình!'}</h2>
           <p class="note">${more ? 'Nhớ chắc lứa trước rồi mới học thêm sẽ hiệu quả hơn.' : next ? `Bài mới đang chờ ở <b>${next.flag} ${next.name}</b>. Ra <b>Sân bay</b> mua vé (cần ${next.needWords} từ nhớ chắc và ${fmt(next.ticket)} 🪙).` : 'Bạn đã đi hết 5 thành phố. Hãy ôn và chơi để giữ từ thật chắc.'}</p>
           ${!more && next ? '<button class="btn primary" data-go="airport">✈️ Ra sân bay</button>' : ''}
-          ${more ? (solid
+          ${more ? (!lock
             ? `<button class="btn primary" data-act="extra">Học thêm 5 mục</button>`
-            : `<p class="meta">🔒 Học thêm mở khi tất cả mục đã học ở mức "nhớ chắc" (ôn đúng ít nhất 2 lần). Vào <b>Quán cà phê</b> hoặc <b>Khu vui chơi</b> để ôn.</p>`) : ''}
+            : `<p class="meta">${lockMsg[lock]}</p>`) : ''}
           <button class="btn" data-go="home">Về thành phố</button>
         </div>
       </main>`;
@@ -400,7 +424,8 @@ function renderLesson() {
     const w = it.data;
     if (L.phase === 'show') {
       if (!L.guess) {
-        const others = pick(Object.values(WORDS).filter((x) => x.id !== w.id), 3).map((x) => x.meaning);
+        const near = (x) => tooClose({ id, vi: w.meaning }, { id: `w:${x.id}`, vi: x.meaning });
+        const others = pick(Object.values(WORDS).filter((x) => !near(x)), 3).map((x) => x.meaning);
         L.guess = { opts: shuffle([{ text: w.meaning, ok: true }, ...others.map((t) => ({ text: t, ok: false }))]), answered: null };
       }
       const G = L.guess;
@@ -427,13 +452,16 @@ function lessonNext() {
   L.idx++; L.phase = 'show'; L.guess = null;
   if (L.idx >= L.queue.length) {
     L.quiz = { list: shuffle(L.queue).map((id) => makeQuestion(id, 'en2vi')), idx: 0, answered: null, results: [] };
-    // ghi nhận đã học
+    // ghi nhận đã học: lưu cả lứa vào ôn tập TRƯỚC khi kiểm tra, thoát giữa chừng cũng không mất
     const s = st();
+    L.queue.forEach(S.introduce);
+    s.lesson = null;
     s.cursor += L.queue.length;
     s.daily.learned += L.queue.length;
     s.coins += L.queue.length * 5;
     S.save();
   } else {
+    if (st().lesson) { st().lesson.idx = L.idx; S.save(); }
     autoSayCurrent();
   }
   render();
@@ -631,7 +659,7 @@ function renderMarket() {
     const p = priceOf(g), own = s.bag[g.id] || { qty: 0, cost: 0 };
     const ratio = p / g.base; const local = g.cheap.includes(s.city);
     const tag = ratio < 0.85 ? '<span class="tag good">Rẻ</span>' : ratio > 1.15 ? '<span class="tag hot">Đắt</span>' : '<span class="tag">Bình thường</span>';
-    const sellP = Math.round(p * 0.95);
+    const sellP = unitPrice(p, 'sell');
     const pl = own.qty ? (sellP - own.cost) * own.qty : 0;
     return `<div class="card good">
       <div class="row"><div class="gname"><span class="icon">${g.icon}</span><div><b>${g.name}</b><small>${g.en} ${speakBtn(g.en)}</small>${local ? '<span class="tag good">Đặc sản nơi này</span>' : ''}</div></div><div class="price"><b>${p} 🪙</b>${tag}</div></div>
@@ -641,18 +669,27 @@ function renderMarket() {
   }).join('');
   return `${header()}${backbar('Chợ ' + CITIES.find((c) => c.id === s.city).name)}
     <main class="page">
-      <div class="card hint">🕓 Giá đổi mỗi phiên chợ (4 tiếng). Phiên sau: <b>${nextSessionIn()}</b>. Mua <b>đặc sản</b> nơi này giá rẻ, bay sang nước khác bán giá <b>Đắt</b> để lời to.<br>
-      ${canHaggle ? '🗣️ Mỗi lần mua/bán được <b>mặc cả bằng tiếng Anh</b>: trả lời đúng thì giá tốt hơn 10%.' : '🗣️ Học đủ 4 từ để mở tính năng mặc cả bằng tiếng Anh.'}</div>
+      <div class="card hint">🕓 Giá đổi mỗi phiên chợ (4 tiếng). Phiên sau: <b>${nextSessionIn()}</b>. Mua <b>đặc sản</b> nơi này giá rẻ, bay sang nước khác bán giá <b>Đắt</b> để lời to. Chợ mua lại bằng 80% giá niêm yết, nên bán ngay tại chỗ sẽ lỗ.<br>
+      ${canHaggle ? '🗣️ Mỗi lần mua/bán được <b>mặc cả bằng tiếng Anh</b>: trả lời đúng thì giá tốt hơn 10%. Trả lời sai hoặc bỏ ngang thì món đó hết mặc cả tới phiên sau.' : '🗣️ Học đủ 4 từ để mở tính năng mặc cả bằng tiếng Anh.'}</div>
       ${rows}
       <p class="meta center">Tổng lời từ buôn bán: <b>${fmt(s.totals.profit)} 🪙</b></p>
     </main>
     ${sheet ? sheetHtml() : ''}`;
 }
 
+// Mặc cả hụt (sai hoặc bỏ ngang) thì món đó hết lượt mặc cả trong phiên này
+function haggleKeys() {
+  const s = st();
+  if (!s.noHaggle || s.noHaggle.session !== session()) s.noHaggle = { session: session(), keys: [] };
+  return s.noHaggle.keys;
+}
+const haggleKey = (T) => `${st().city}:${T.side}:${T.good}`;
+const canHaggleNow = (T) => learnedWordIds().length >= 4 && !haggleKeys().includes(haggleKey(T));
+
 function sheetHtml() {
   const T = sheet; const g = GOODS.find((x) => x.id === T.good);
   const s = st(); const p = priceOf(g);
-  const unit = T.side === 'buy' ? p : Math.round(p * 0.95);
+  const unit = unitPrice(p, T.side);
   const max = T.side === 'buy' ? Math.floor(s.coins / unit) : (s.bag[g.id]?.qty || 0);
   let inner = '';
   if (T.phase === 'qty') {
@@ -660,7 +697,8 @@ function sheetHtml() {
       <p class="meta">Giá: ${unit} 🪙 / đơn vị · Tối đa: ${max}</p>
       <div class="stepper"><button class="btn" data-qty="-5">−5</button><button class="btn" data-qty="-1">−1</button><b>${T.qty}</b><button class="btn" data-qty="1">+1</button><button class="btn" data-qty="5">+5</button></div>
       <p class="center">Thành tiền: <b>${fmt(unit * T.qty)} 🪙</b></p>
-      <button class="btn primary big" data-act="trade-go" ${T.qty > 0 && T.qty <= max ? '' : 'disabled'}>${learnedWordIds().length >= 4 ? 'Mặc cả bằng tiếng Anh ›' : 'Chốt giao dịch'}</button>
+      <button class="btn primary big" data-act="trade-go" ${T.qty > 0 && T.qty <= max ? '' : 'disabled'}>${canHaggleNow(T) ? 'Mặc cả bằng tiếng Anh ›' : 'Chốt giao dịch'}</button>
+      ${learnedWordIds().length >= 4 && !canHaggleNow(T) ? '<p class="meta center">Món này đã mặc cả hụt. Phiên chợ sau mặc cả lại được.</p>' : ''}
       <button class="btn" data-act="sheet-close">Thôi</button>`;
   } else if (T.phase === 'haggle') {
     inner = `<h3>🗣️ Mặc cả</h3><p class="meta">Người bán nói một từ. Trả lời đúng để được giá tốt hơn 10%!</p>
@@ -675,7 +713,7 @@ function doTrade(bonus) {
   const p = priceOf(g);
   const own = s.bag[g.id] || (s.bag[g.id] = { qty: 0, cost: 0 });
   if (T.side === 'buy') {
-    const unit = Math.round(p * (bonus ? 0.9 : 1));
+    const unit = unitPrice(p, 'buy', bonus);
     const cost = unit * T.qty;
     if (cost > s.coins) { toast('Không đủ xu'); return; }
     s.coins -= cost;
@@ -683,7 +721,7 @@ function doTrade(bonus) {
     own.qty += T.qty;
     toast(`Đã mua ${T.qty} ${g.name} giá ${unit} 🪙${bonus ? ' (mặc cả thành công!)' : ''}`);
   } else {
-    const unit = Math.round(p * 0.95 * (bonus ? 1.1 : 1));
+    const unit = unitPrice(p, 'sell', bonus);
     const q = Math.min(T.qty, own.qty);
     s.coins += unit * q;
     const profit = (unit - own.cost) * q;
@@ -786,7 +824,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.5 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.6 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -794,16 +832,19 @@ function renderProfile() {
 // ================= Ảnh từ Wikipedia / Wikimedia Commons =================
 const IMG_KEY = 'english-trader-img-v1';
 let imgCache = {};
+const noImage = new Set(); // không có ảnh: chỉ nhớ trong lần mở app này, lần sau thử lại
 try { imgCache = JSON.parse(localStorage.getItem(IMG_KEY)) || {}; } catch { imgCache = {}; }
 
 async function wikiImage(q) {
-  if (imgCache[q] !== undefined) return imgCache[q];
+  if (imgCache[q]) return imgCache[q];
+  if (noImage.has(q)) return null;
   const url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=800&gsrsearch=' + encodeURIComponent(q);
   try {
     const res = await fetch(url);
     const data = await res.json();
     const page = data.query && Object.values(data.query.pages)[0];
     const val = page && page.thumbnail ? { src: page.thumbnail.source, file: page.pageimage, title: page.title } : null;
+    if (!val) { noImage.add(q); return null; }
     imgCache[q] = val;
     localStorage.setItem(IMG_KEY, JSON.stringify(imgCache));
     return val;
@@ -903,7 +944,8 @@ const visitedOf = (fn) => st().visited.flatMap(fn);
 function opts4(it, pool, field) {
   const others = pick(pool.filter((x) => x !== it.id).map(travelInfo).filter((x) => x[field] !== it[field]), 3);
   // tên món / địa danh là tên riêng nước ngoài → không ghi IPA để tránh đọc sai
-  const noIpa = it.type === 'dish' || it.type === 'sight';
+  // nghĩa tiếng Việt cũng không ghi IPA
+  const noIpa = field === 'vi' || it.type === 'dish' || it.type === 'sight';
   return shuffle([it, ...others]).map((o) => ({ text: o[field], ok: o.id === it.id, noIpa }));
 }
 
@@ -965,7 +1007,7 @@ function prepArrange() {
 function sayCurrentTP() { const q = ctx.list && ctx.list[ctx.idx]; const t = q && q.autoSay; if (t) setTimeout(() => speak(t), 350); }
 
 function recordTravel(id, ok) {
-  if (st().items[id]) S.grade(id, ok); else S.addItem(id, ok);
+  S.practice(id, ok);
   if (ok) { ctx.right++; st().coins += 3; }
   S.save();
 }
@@ -1329,7 +1371,7 @@ document.addEventListener('click', (e) => {
     if (screen === 'lesson' && ctx.quiz) {
       const Q = ctx.quiz; if (Q.answered != null) return;
       Q.answered = i; const ok = Q.list[Q.idx].opts[i].ok;
-      Q.results.push(ok); S.addItem(Q.list[Q.idx].id, ok); S.save();
+      Q.results.push(ok); S.grade(Q.list[Q.idx].id, ok); S.save();
       render(); return;
     }
     if (screen === 'tprac') {
@@ -1360,8 +1402,10 @@ document.addEventListener('click', (e) => {
       render(); return;
     }
     if (screen === 'market' && sheet) {
+      if (sheet.answered != null) return;
       sheet.answered = i; sheet.ok = sheet.q.opts[i].ok;
-      if (!sheet.ok) { S.slip(sheet.q.id); S.save(); }
+      if (sheet.ok) { haggleKeys(); st().noHaggle.keys = st().noHaggle.keys.filter((k) => k !== haggleKey(sheet)); } else S.slip(sheet.q.id);
+      S.save();
       render(); return;
     }
   }
@@ -1450,7 +1494,8 @@ document.addEventListener('click', (e) => {
     case 'tp-next': ctx.idx++; ctx.answered = null; prepArrange(); render(); sayCurrentTP(); return;
     case 'sheet-close': sheet = null; render(); return;
     case 'trade-go':
-      if (learnedWordIds().length >= 4) {
+      if (canHaggleNow(sheet)) {
+        haggleKeys().push(haggleKey(sheet)); S.save(); // khóa trước, trả lời đúng thì mở lại
         sheet.phase = 'haggle'; sheet.q = makeQuestion(pick(learnedWordIds(), 1)[0]); sheet.answered = null;
         render(); { const t = sheet.q.autoSay; if (t) setTimeout(() => speak(t), 300); }
       } else doTrade(false);
@@ -1461,9 +1506,15 @@ document.addEventListener('click', (e) => {
       return;
     case 'import': ctx = { importing: true }; render(); return;
     case 'import-go':
-      try { S.importCode(document.getElementById('importcode').value); toast('Đã khôi phục tiến độ'); go('home'); }
-      catch { toast('Mã không hợp lệ'); }
+    {
+      let s;
+      try { s = S.parseCode(document.getElementById('importcode').value); }
+      catch { toast('Mã bị thiếu hoặc sai. Chép lại toàn bộ mã từ máy cũ rồi dán lại nhé.', 4000); return; }
+      const cur = st(), line = (x) => `${x.name}: ${Object.keys(x.items).length} mục đã học, ${fmt(x.coins)} xu, mở app lần cuối ${String(x.daily.date).split('-').reverse().join('/')}`;
+      if (cur && !confirm(`Thay tiến độ trên máy này?\n\nĐang có:\n${line(cur)}\n\nThay bằng:\n${line(s)}\n\nTiến độ đang có sẽ mất, không hoàn tác được.`)) return;
+      S.restore(s); toast('Đã khôi phục tiến độ'); go('home');
       return;
+    }
     case 'reset':
       if (confirm('Xóa toàn bộ tiến độ? Không hoàn tác được.')) { S.reset(); screen = 'home'; render(); }
       return;

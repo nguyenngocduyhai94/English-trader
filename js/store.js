@@ -1,6 +1,8 @@
 // Lưu tiến độ trên máy (localStorage). Mỗi điện thoại = một người chơi.
 // Sau này nối Supabase thì chỉ cần thay load()/save() ở đây.
 
+import { CURRICULUM } from './data.js';
+
 const KEY = 'english-trader-v1';
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -26,6 +28,9 @@ export function freshState(name) {
     bag: {},                // hàng hóa: id -> { qty, cost }
     totals: { profit: 0, games: 0 },
     biz: {}, souvenirs: [], freezes: 0, hints: 3, read: {}, writings: [],
+    lesson: null,           // bài đang học dở: { queue, idx }
+    noHaggle: null,         // món đã mặc cả hụt trong phiên chợ này: { session, keys }
+    srsFixed: true,
   };
 }
 
@@ -33,7 +38,7 @@ let state = null;
 
 export function load() {
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
-  if (state) { migrate(); rollDay(); }
+  if (state) { migrate(); rollDay(); save(); }
   return state;
 }
 export function get() { return state; }
@@ -45,6 +50,27 @@ export function reset() { localStorage.removeItem(KEY); state = null; }
 function migrate() {
   state.biz = state.biz || {}; state.souvenirs = state.souvenirs || [];
   state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {}; state.writings = state.writings || [];
+  recoverLostItems();
+  if (!state.srsFixed) { clampTravelBoxes(); state.srsFixed = true; }
+}
+
+// Bản 1.5 trở về trước: thoát giữa bài kiểm tra thì các mục chưa trả lời bị mất. Đưa chúng vào ôn tập.
+function recoverLostItems() {
+  const lost = CURRICULUM.slice(0, state.cursor).filter((id) => !state.items[id]);
+  lost.forEach(introduce);
+  if (lost.length) state.recovered = lost.length;
+}
+
+// Bản 1.5 trở về trước: luyện nhiều lượt trong một ngày đẩy thẻ du lịch lên hộp quá cao.
+// Hạ về hộp cao nhất có thể đạt được nếu ôn đúng lịch kể từ ngày học.
+function clampTravelBoxes() {
+  for (const [id, it] of Object.entries(state.items)) {
+    if (!/^[dstp]:/.test(id)) continue;
+    const days = Math.round((startOfDay(Date.now()) - startOfDay(it.added || Date.now())) / DAY);
+    let max = 1;
+    for (let sum = INTERVALS[1]; max < INTERVALS.length - 1 && sum <= days; sum += INTERVALS[max]) max++;
+    if (it.box > max) { it.box = max; it.due = Math.min(it.due, dueFor(max)); }
+  }
 }
 
 // Sang ngày mới thì làm mới nhiệm vụ ngày; mất chuỗi nếu bỏ quá 1 ngày
@@ -67,6 +93,19 @@ export function rollDay() {
 }
 
 // ---------- Ôn tập ngắt quãng ----------
+// Mục vừa học xong, chưa kiểm tra: đến hạn ôn ngay
+export function introduce(id) {
+  if (!state.items[id]) state.items[id] = { box: 0, due: Date.now(), right: 0, wrong: 0, added: Date.now() };
+}
+
+// Luyện tự do: đúng khi thẻ CHƯA đến hạn thì không lên hộp (tránh nhảy lịch ôn), sai thì vẫn ôn lại sớm
+export function practice(id, correct) {
+  const it = state.items[id];
+  if (!it) { addItem(id, correct); return; }
+  if (correct && it.due > Date.now()) { it.right++; return; }
+  grade(id, correct);
+}
+
 export function addItem(id, correct) {
   const box = correct ? 1 : 0;
   state.items[id] = { box, due: dueFor(box), right: correct ? 1 : 0, wrong: correct ? 0 : 1, added: Date.now() };
@@ -101,16 +140,28 @@ export function solidCount(prefix = 'w:') {
   return Object.entries(state.items).filter(([id, it]) => id.startsWith(prefix) && it.box >= SOLID_BOX).length;
 }
 
-export function allSolid() {
-  // chỉ tính bài học chính (tiền tố, gốc từ, từ vựng), không tính thẻ du lịch
-  return Object.entries(state.items).filter(([id]) => /^[arw]:/.test(id)).every(([, it]) => it.box >= SOLID_BOX);
+// Điều kiện "Học thêm": ôn hết thẻ đến hạn và nhớ chắc phần lớn bài của những hôm trước.
+// Không xét mục học hôm nay, vì sớm nhất ngày mai chúng mới được ôn lần hai.
+export const EXTRA_SOLID_RATIO = 0.8;
+export const MAX_NEW_PER_DAY = 20;
+export function extraLock() {
+  if (state.daily.learned >= MAX_NEW_PER_DAY) return 'max';
+  if (dueIds().length) return 'due';
+  const today = startOfDay(Date.now());
+  const older = Object.entries(state.items).filter(([id, it]) => /^[arw]:/.test(id) && it.added < today).map(([, it]) => it);
+  if (older.filter((it) => it.box >= SOLID_BOX).length < older.length * EXTRA_SOLID_RATIO) return 'weak';
+  return null;
 }
 
 export function exportCode() {
   return btoa(unescape(encodeURIComponent(JSON.stringify(state))));
 }
-export function importCode(code) {
-  const s = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
-  if (!s || s.v !== 1 || !s.items) throw new Error('Mã không hợp lệ');
-  state = s; migrate(); rollDay(); save();
+// Đọc mã nhưng CHƯA ghi đè, để app hỏi lại người dùng trước
+export function parseCode(code) {
+  const s = JSON.parse(decodeURIComponent(escape(atob(code.replace(/\s+/g, '')))));
+  const obj = (x) => x && typeof x === 'object';
+  if (!obj(s) || s.v !== 1 || !obj(s.items) || !obj(s.daily) || !obj(s.streak) || !obj(s.bag) || !obj(s.totals)
+    || !Array.isArray(s.visited) || !Number.isFinite(s.coins) || !Number.isInteger(s.cursor)) throw new Error('Mã không hợp lệ');
+  return s;
 }
+export function restore(s) { state = s; migrate(); rollDay(); save(); }
