@@ -12,7 +12,12 @@ Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài 
 - `js/data.js` — toàn bộ nội dung học (thêm thành phố/từ mới ở đây).
 - `js/store.js` — lưu tiến độ trên máy (localStorage). Sau này nối Supabase thay ở đây.
 - `js/speech.js` — phát âm mẫu (Web Speech API, en-US). Sau này nối Azure chấm phát âm.
-- `js/app.js` — giao diện và luật chơi.
+- `js/logic.js` — luật chơi thuần: chọn đáp án sai, giá chợ, IPA (có kiểm thử).
+- `js/app.js` — giao diện.
 - `sw.js` — chạy offline. Tăng `VERSION` mỗi lần cập nhật.
+
+## Kiểm thử
+- `npm test` — tiến độ, lịch ôn, sao lưu, giá chợ, nội dung học (chỉ cần Node, không cài gì thêm).
+- `npm run test:e2e` — mở app thật bằng trình duyệt, kể cả tiến độ của bản cũ (cần Playwright + Chromium).
 
 Không cần build: mở `index.html` qua một web server tĩnh bất kỳ (GitHub Pages).
