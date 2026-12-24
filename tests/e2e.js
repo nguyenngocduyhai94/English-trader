@@ -107,7 +107,7 @@ await step('khôi phục bằng mã ở màn hình chào và hỏi lại khi đa
   const p = await open(null);
   await p.locator('[data-act=import]').click();
   await p.fill('#importcode', 'abc'); await p.locator('[data-act=import-go]').click();
-  await p.locator('.toast', { hasText: 'Mã bị thiếu' }).waitFor();
+  await p.locator('.toast', { hasText: 'Bản sao lưu bị thiếu' }).waitFor();
   assert.equal(await saved(p), null);
   await p.fill('#importcode', code); await p.locator('[data-act=import-go]').click();
   await p.waitForTimeout(200); assert.equal((await saved(p)).coins, 4321);
@@ -118,6 +118,82 @@ await step('khôi phục bằng mã ở màn hình chào và hỏi lại khi đa
   await q.locator('[data-act=import-go]').click(); assert.match(msg, /30 mục đã học/); assert.equal((await saved(q)).coins, 1000);
   q.once('dialog', (x) => x.accept());
   await q.locator('[data-act=import-go]').click(); await q.waitForTimeout(200); assert.equal((await saved(q)).coins, 4321);
+});
+
+await step('thẻ mới luôn mở từ đầu trang, nút Tiếp luôn trong màn hình', async () => {
+  const p = await open(old({ items: Object.fromEntries(CURRICULUM.slice(0, 30).map((id) => [id, { box: 2, due: 1, right: 1, wrong: 0, added: 1 }])) }), { viewport: { width: 393, height: 659 } });
+  const inView = (sel) => p.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+  const top = async () => { assert.equal(await p.evaluate(() => scrollY), 0); assert.ok(await p.locator('.count').evaluate((e) => e.getBoundingClientRect().top > 50)); };
+  await go(p, 'lesson');
+  for (let i = 0; i < 9; i++) {
+    await top(); await p.evaluate(() => scrollTo(0, 9999));
+    if (await p.locator('[data-guess]').count()) await p.locator('[data-guess]').first().click();
+    if (await p.locator('[data-act=reveal]').count()) { assert.ok(await inView('[data-act=reveal]')); await p.locator('[data-act=reveal]').click(); await top(); }
+    assert.ok(await inView('[data-act=lesson-next]'), `thẻ ${i}`); await p.locator('[data-act=lesson-next]').click();
+  }
+  await go(p, 'review');
+  for (let i = 0; i < 8; i++) {
+    await top(); await p.locator('[data-ans]').first().click();
+    assert.ok(await inView('[data-act=review-next]'), `ôn ${i}`); assert.ok(await inView('.fb-title'), `giải thích ${i}`);
+    await p.locator('[data-act=review-next]').click();
+  }
+});
+
+await step('ôn theo lượt 20 thẻ và báo đúng số thẻ còn lại', async () => {
+  const p = await open(old({ items: Object.fromEntries(CURRICULUM.slice(0, 30).map((id) => [id, { box: 2, due: 1, right: 1, wrong: 0, added: 1 }])) }));
+  assert.match(await p.locator('.mission').innerText(), /0\/30/);
+  await go(p, 'review');
+  while (await p.locator('[data-ans]').count()) { await p.locator('[data-ans]').first().click(); await p.locator('[data-act=review-next]').click(); }
+  const end = await saved(p), due = Object.values(end.items).filter((i) => i.due <= Date.now()).length, left = Math.min(40 - end.daily.reviewed, due);
+  const text = await p.locator('main').innerText(); assert.match(text, /Xong lượt này/); assert.ok(text.includes(left > 0 ? `còn ${left} thẻ nữa` : `Còn ${due} thẻ đến hạn`), text);
+  await p.locator('[data-go=review]').click(); assert.ok(await p.locator('[data-ans]').count());
+});
+
+await step('mở lại app sáng hôm sau thì nhiệm vụ là của ngày mới', async () => {
+  const c = await browser.newContext(); const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install({ time: new Date('2027-01-04T21:00:00') });
+  const s = old({ daily: { date: '2027-01-04', learned: 10, reviewed: 0, seconds: 600, done: true } });
+  await p.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [KEY, JSON.stringify(s)]);
+  await p.goto(URL_); assert.match(await p.locator('.mission').innerText(), /10\/10/);
+  await p.clock.fastForward(12 * 3600e3); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.match(await p.locator('.mission').innerText(), /0\/10/);
+});
+
+await step('sao lưu bằng tệp: lưu ra rồi khôi phục ở máy mới', async () => {
+  const p = await open(old({ coins: 777 })); await go(p, 'profile');
+  await p.evaluate(() => { navigator.canShare = undefined; });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('[data-act=backup]').click()]);
+  const q = await open(null); await q.locator('[data-act=import]').click();
+  await q.setInputFiles('#importfile', await dl.path()); await q.waitForFunction((k) => localStorage.getItem(k), KEY);
+  assert.equal((await saved(q)).coins, 777);
+});
+
+await step('giọng đọc dừng khi rời màn hình và khi bấm Dừng đọc', async () => {
+  const p = await open(old({ souvenirs: [] }));
+  await p.evaluate(() => {
+    let on = false; window.__on = () => on;
+    Object.defineProperty(speechSynthesis, 'speaking', { get: () => on });
+    speechSynthesis.speak = () => { on = true; }; speechSynthesis.cancel = () => { on = false; };
+  });
+  await go(p, 'gifts'); await p.locator('[data-buygift]:not([disabled])').first().click(); await p.locator('[data-story]').first().click();
+  const play = p.locator('[data-act=story-play]');
+  await play.click(); assert.ok(await p.evaluate(() => __on())); assert.match(await play.innerText(), /Dừng/);
+  await play.click(); assert.ok(!(await p.evaluate(() => __on()))); assert.match(await play.innerText(), /Nghe/);
+  await play.click(); await go(p, 'home'); assert.ok(!(await p.evaluate(() => __on())));
+});
+
+await step('góc viết: giữ câu nháp, mỗi câu chỉ thưởng một lần, đổi từ lúc đang kiểm tra không lẫn kết quả', async () => {
+  const p = await open(old()); let wait = 0;
+  await p.context().route('**/v2/check', async (r) => { await new Promise((z) => setTimeout(z, wait)); await r.fulfill({ json: { matches: [] }, headers: { 'access-control-allow-origin': '*' } }); });
+  await go(p, 'write');
+  const w = await p.locator('.q-word').innerText();
+  await p.fill('#wtext', `I like the ${w} here`); await go(p, 'home'); await p.reload(); await go(p, 'write');
+  assert.equal(await p.inputValue('#wtext'), `I like the ${w} here`); assert.equal(await p.locator('.q-word').innerText(), w);
+  for (let i = 0; i < 2; i++) { await p.locator('[data-act=w-check]').click(); await p.waitForTimeout(200); }
+  assert.equal((await saved(p)).coins, 1005);
+  wait = 400; await p.fill('#wtext', `We need this ${w} today`); await p.locator('[data-act=w-check]').click();
+  await p.locator('[data-act=w-new]').click(); await p.waitForTimeout(600);
+  assert.equal((await saved(p)).coins, 1005); assert.equal(await p.inputValue('#wtext'), '');
 });
 
 await step('chữ trên nút nền xanh đủ tương phản (≥ 4,5:1), kể cả khi rê chuột', async () => {

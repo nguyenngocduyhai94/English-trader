@@ -33,6 +33,22 @@ test('luyện nhiều lượt trong ngày không làm thẻ nhảy lịch', () =
   S.practice('s:bangkok:0', false); assert.equal(S.get().items['s:bangkok:0'].box, 0);
 });
 
+test('sai một thẻ đã nhớ lâu thì chỉ lùi, không học lại từ đầu', () => {
+  S.introduce('w:pay'); for (let i = 0; i < 5; i++) S.grade('w:pay', true);
+  S.grade('w:pay', false); assert.deepEqual(S.dueIds(), ['w:pay']);
+  S.grade('w:pay', true); assert.equal(S.get().items['w:pay'].box, 3); assert.equal(daysToDue('w:pay'), 4);
+});
+
+test('chỉ tiêu ôn mỗi ngày tối đa 40 thẻ, bài chính trước, quá hạn lâu trước', () => {
+  const s = S.get();
+  CURRICULUM.slice(0, 60).forEach((id, i) => { s.items[id] = { box: 2, due: at(1) - (i + 1) * 1000, right: 1, wrong: 0, added: 1 }; });
+  s.items['s:bangkok:0'] = { box: 2, due: 1, right: 1, wrong: 0, added: 1 };
+  assert.equal(S.dueSorted()[0], CURRICULUM[59]); assert.equal(S.dueSorted().at(-1), 's:bangkok:0');
+  assert.equal(S.reviewTarget(), 40); assert.equal(S.reviewLeft(), 40); assert.equal(S.extraLock(), 'due');
+  s.daily.reviewed = 40; assert.equal(S.reviewLeft(), 0); assert.equal(S.reviewTarget(), 40); assert.notEqual(S.extraLock(), 'due');
+  s.items = {}; s.daily.reviewed = 0; assert.equal(S.reviewTarget(), 0); assert.equal(S.reviewLeft(), 0);
+});
+
 test('học thêm: mở được ngay ngày đầu, khóa khi còn thẻ đến hạn, khi chưa nhớ, khi đủ 20 mục', () => {
   const s = S.get();
   for (const id of CURRICULUM.slice(0, 10)) { S.introduce(id); S.grade(id, true); }
