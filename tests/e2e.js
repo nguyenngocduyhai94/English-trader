@@ -120,6 +120,21 @@ await step('khôi phục bằng mã ở màn hình chào và hỏi lại khi đa
   await q.locator('[data-act=import-go]').click(); await q.waitForTimeout(200); assert.equal((await saved(q)).coins, 4321);
 });
 
+await step('chữ trên nút nền xanh đủ tương phản (≥ 4,5:1), kể cả khi rê chuột', async () => {
+  const p = await open(old());
+  const ratio = (sel) => p.locator(sel).first().evaluate((e) => {
+    const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const s = getComputedStyle(e), [a, b] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+  await go(p, 'food'); assert.ok(await ratio('.seg button.on') >= 4.5, 'tab');
+  await go(p, 'market'); await p.locator('[data-trade^="buy"]').first().click();
+  assert.ok(await ratio('.btn.primary') >= 4.5, 'nút');
+  await p.locator('.btn.primary').first().hover(); await p.waitForTimeout(400);
+  assert.ok(await ratio('.btn.primary') >= 4.5, 'nút khi rê chuột');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/button.png` });
+});
+
 await step('chạy được khi mất mạng', async () => {
   const p = await open(old());
   // app chỉ tự đăng ký khi chạy https, ở đây đăng ký hộ

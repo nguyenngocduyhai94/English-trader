@@ -824,7 +824,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.6 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.6.1 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
