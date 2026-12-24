@@ -97,7 +97,7 @@ export const WORDS2 = {
     'kéo lại với nhau', 'hợp đồng', ['We signed a contract with a factory in Shanghai.', 'Chúng tôi ký hợp đồng với một nhà máy ở Thượng Hải.']),
   contractor: w('contractor', 'danh từ', '/ˈkɑːn.træk.tɚ/', 'CON-trac-tor', [P('con-', 'cùng'), R('tract', 'kéo'), S('-or', 'người')],
     'người kéo (các bên) lại với nhau', 'nhà thầu', ['The contractor will build a new warehouse.', 'Nhà thầu sẽ xây một nhà kho mới.'],
-    { tip: 'Nghề của Hải! main contractor = nhà thầu chính, subcontractor = nhà thầu phụ.' }),
+    { tip: 'main contractor = nhà thầu chính, subcontractor = nhà thầu phụ.' }),
   tractor: w('tractor', 'danh từ', '/ˈtræk.tɚ/', 'TRAC-tor', [R('tract', 'kéo'), S('-or', 'vật làm')],
     'vật để kéo', 'máy kéo', ['The farmer drives a tractor.', 'Bác nông dân lái máy kéo.']),
   commerce: w('commerce', 'danh từ', '/ˈkɑː.mɝːs/', 'COM-merce', [P('com-', 'cùng'), R('merc', 'buôn bán')],

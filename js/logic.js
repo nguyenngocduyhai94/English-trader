@@ -8,7 +8,7 @@ const NEAR = [
   ['w:bill', 'w:check', 'w:invoice', 'w:receipt'], ['w:traveler', 'w:tourist', 'w:visitor'], ['w:trader', 'w:merchant'],
   ['w:reserve', 'w:reservation'], ['w:depart', 'w:departure'], ['w:invest', 'w:investment'], ['w:transport', 'w:transfer'],
   ['w:deal', 'w:transaction', 'w:contract'], ['w:temple', 'w:shrine'], ['w:repay', 'w:refund', 'w:return'],
-  ['w:pay', 'w:payment'], ['w:exchange', 'w:changeable'], ['w:bilingual', 'w:multilingual'],
+  ['w:pay', 'w:payment'], ['w:profit', 'w:interest'], ['w:customer', 'w:visitor', 'w:tourist', 'w:traveler'], ['w:exchange', 'w:changeable'], ['w:bilingual', 'w:multilingual'],
 ];
 const NEAR_OF = {};
 for (const g of NEAR) for (const id of g) (NEAR_OF[id] = NEAR_OF[id] || new Set()) && g.forEach((x) => NEAR_OF[id].add(x));
@@ -28,6 +28,14 @@ export function tooClose(x, y) {
 export const SELL_RATE = 0.8;
 export function unitPrice(price, side, bonus = false) {
   return side === 'buy' ? Math.round(price * (bonus ? 0.9 : 1)) : Math.round(price * SELL_RATE * (bonus ? 1.1 : 1));
+}
+
+// ---------- Câu hỏi món ăn ----------
+// Che các từ trong câu mô tả đã có sẵn trong tên món, để câu hỏi không tự lộ đáp án
+export function maskName(desc, name) {
+  const stem = (w) => w.toLowerCase().replace(/s$/, '').replace(/e$/, '');
+  const names = name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).map(stem);
+  return desc.replace(/[A-Za-z]+/g, (w) => (names.includes(stem(w)) ? '___' : w));
 }
 
 // ---------- IPA ----------

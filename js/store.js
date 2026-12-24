@@ -29,6 +29,7 @@ export function freshState(name) {
     totals: { profit: 0, games: 0 },
     biz: {}, souvenirs: [], freezes: 0, hints: 3, read: {}, writings: [],
     lesson: null,           // bài đang học dở: { queue, idx }
+    draft: null,            // câu đang viết dở ở Góc viết: { id, text }
     noHaggle: null,         // món đã mặc cả hụt trong phiên chợ này: { session, keys }
     srsFixed: true,
   };
@@ -116,12 +117,14 @@ function dueFor(box) {
   return startOfDay(Date.now()) + INTERVALS[Math.min(box, INTERVALS.length - 1)] * DAY;
 }
 
+// Sai: ôn lại ngay và lùi 3 hộp (ôn lại đúng thì lên 1, tổng cộng lùi 2), không bắt học lại từ đầu
+const LAPSE = 3;
 export function grade(id, correct) {
   const it = state.items[id];
   if (!it) return;
   if (correct) { it.right++; it.box = Math.min(it.box + 1, INTERVALS.length - 1); }
-  else { it.wrong++; it.box = 0; }
-  it.due = dueFor(it.box);
+  else { it.wrong++; it.box = Math.max(0, it.box - LAPSE); }
+  it.due = correct ? dueFor(it.box) : Date.now();
 }
 
 // Sai trong game: hạ 1 hộp và đưa vào danh sách ôn ngay
@@ -135,18 +138,27 @@ export function dueIds() {
   const now = Date.now();
   return Object.entries(state.items).filter(([, it]) => it.due <= now).map(([id]) => id);
 }
+// Thẻ đến hạn theo thứ tự nên ôn: bài học chính trước thẻ du lịch, quá hạn lâu trước
+export function dueSorted() {
+  const main = (id) => (/^[arw]:/.test(id) ? 0 : 1);
+  return dueIds().sort((a, b) => main(a) - main(b) || state.items[a].due - state.items[b].due);
+}
+// Chỉ tiêu ôn mỗi ngày: không bắt ôn hết khi thẻ dồn nhiều
+export const DAILY_REVIEW = 40;
+export function reviewTarget() { return Math.min(DAILY_REVIEW, state.daily.reviewed + dueIds().length); }
+export function reviewLeft() { return Math.max(0, Math.min(DAILY_REVIEW - state.daily.reviewed, dueIds().length)); }
 
 export function solidCount(prefix = 'w:') {
   return Object.entries(state.items).filter(([id, it]) => id.startsWith(prefix) && it.box >= SOLID_BOX).length;
 }
 
-// Điều kiện "Học thêm": ôn hết thẻ đến hạn và nhớ chắc phần lớn bài của những hôm trước.
+// Điều kiện "Học thêm": ôn đủ chỉ tiêu hôm nay và nhớ chắc phần lớn bài của những hôm trước.
 // Không xét mục học hôm nay, vì sớm nhất ngày mai chúng mới được ôn lần hai.
 export const EXTRA_SOLID_RATIO = 0.8;
 export const MAX_NEW_PER_DAY = 20;
 export function extraLock() {
   if (state.daily.learned >= MAX_NEW_PER_DAY) return 'max';
-  if (dueIds().length) return 'due';
+  if (reviewLeft()) return 'due';
   const today = startOfDay(Date.now());
   const older = Object.entries(state.items).filter(([id, it]) => /^[arw]:/.test(id) && it.added < today).map(([, it]) => it);
   if (older.filter((it) => it.box >= SOLID_BOX).length < older.length * EXTRA_SOLID_RATIO) return 'weak';
