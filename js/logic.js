@@ -9,6 +9,18 @@ const NEAR = [
   ['w:reserve', 'w:reservation'], ['w:depart', 'w:departure'], ['w:invest', 'w:investment'], ['w:transport', 'w:transfer'],
   ['w:deal', 'w:transaction', 'w:contract'], ['w:temple', 'w:shrine'], ['w:repay', 'w:refund', 'w:return'],
   ['w:pay', 'w:payment'], ['w:profit', 'w:interest'], ['w:customer', 'w:visitor', 'w:tourist', 'w:traveler'], ['w:exchange', 'w:changeable'], ['w:bilingual', 'w:multilingual'],
+  // Từ theo chủ đề IELTS
+  ['a:-ity', 'a:-ness', 'a:-ment', 'a:-ence', 'a:-tion', 'a:-ure', 'a:-ship'], ['a:-ous', 'a:-ful', 'a:-ive', 'a:-al', 'a:-ic', 'a:-able'], ['a:-ate', 'a:-ize', 'a:en-'],
+  ['a:sub-', 'a:under-'], ['a:ad-', 'a:in-', 'a:im-'], ['r:spect', 'r:view', 'r:vis'], ['r:fect', 'r:form', 'r:struct'], ['r:mot', 'r:port', 'r:fer'], ['r:tain', 'r:tect'], ['r:vent', 'r:cess', 'r:go'],
+  ['w:effect', 'w:affect', 'w:effective', 'w:efficient'], ['w:increase', 'w:rise', 'w:expand', 'w:extend'], ['w:decrease', 'w:decline', 'w:reduce', 'w:reduction'], ['w:illness', 'w:disease', 'w:infection', 'w:symptom'],
+  ['w:custom', 'w:tradition', 'w:heritage', 'w:culture'], ['w:wage', 'w:salary', 'w:income'], ['w:construct', 'w:construction', 'w:structure', 'w:infrastructure'], ['w:compete', 'w:competition', 'w:competitive'],
+  ['w:protect', 'w:protection', 'w:conserve', 'w:conservation', 'w:sustain', 'w:maintain'], ['w:steady', 'w:stable', 'w:sustainable'], ['w:prevent', 'w:prevention', 'w:protect'], ['w:attract', 'w:attraction'],
+  ['w:culture', 'w:cultural'], ['w:tradition', 'w:traditional'], ['w:economy', 'w:economic', 'w:finance', 'w:financial'], ['w:industry', 'w:industrial'], ['w:employ', 'w:employer', 'w:recruit'], ['w:consume', 'w:consumer', 'w:customer'],
+  ['w:promote', 'w:promotion', 'w:encourage'], ['w:environment', 'w:environmental', 'w:habitat'], ['w:pollute', 'w:pollution', 'w:waste', 'w:emission', 'w:emit'], ['w:educate', 'w:education', 'w:academic', 'w:instruct'],
+  ['w:creative', 'w:creativity', 'w:innovative', 'w:innovation'], ['w:instruction', 'w:lecture'], ['w:treat', 'w:treatment', 'w:recover'], ['w:infect', 'w:infection', 'w:infectious'], ['w:prescribe', 'w:prescription'],
+  ['w:invent', 'w:invention', 'w:innovation', 'w:discover'], ['w:device', 'w:equipment', 'w:facility'], ['w:access', 'w:accessible'], ['w:connect', 'w:connection'], ['w:upgrade', 'w:improve', 'w:modernize', 'w:renovate'],
+  ['w:government', 'w:authority'], ['w:differ', 'w:difference', 'w:compare', 'w:similarity'], ['w:predict', 'w:prediction', 'w:estimate'], ['w:percentage', 'w:proportion'], ['w:urban', 'w:suburb', 'w:neighborhood'],
+  ['w:traffic', 'w:congestion', 'w:vehicle', 'w:commute'], ['w:journey', 'w:adventure', 'w:destination'], ['w:scenic', 'w:landscape'], ['w:historic', 'w:ancient'], ['w:event', 'w:festival'], ['w:fuel', 'w:energy', 'w:resource'],
 ];
 const NEAR_OF = {};
 for (const g of NEAR) for (const id of g) (NEAR_OF[id] = NEAR_OF[id] || new Set()) && g.forEach((x) => NEAR_OF[id].add(x));
@@ -62,7 +74,7 @@ export function speechTokens(text) {
 }
 
 // Tên riêng: máy nghe tên Việt / tên địa danh hay ra chữ lạ, nên không chấm
-const NAMES = new Set(['mai', 'nam', 'lan', "lan's", 'huy', 'hoa', 'minh', 'linh', 'phong', 'tuan', 'vy', 'kenji', 'thao', 'duc', 'khoa', 'quynh', 'bao', 'thailand', 'vietnam', 'china', 'shanghai', 'tokyo', 'bangkok', 'amsterdam', 'meiji', 'sensō', 'sensō-ji', 'jfk', 'rijksmuseum']);
+const NAMES = new Set(['mai', 'nam', 'lan', "lan's", 'huy', 'hoa', 'minh', 'linh', 'phong', 'tuan', 'vy', 'kenji', 'thao', 'duc', 'khoa', 'quynh', 'bao', 'thailand', 'vietnam', 'china', 'shanghai', 'tokyo', 'bangkok', 'amsterdam', 'dublin', 'reykjavik', 'iceland', 'moscow', 'seoul', 'taipei', 'kuala', 'lumpur', 'bali', 'meiji', 'sensō', 'sensō-ji', 'jfk', 'rijksmuseum']);
 
 // Các từ hiển thị của câu, kèm cờ có chấm hay không
 function displayWords(sentence, target) {

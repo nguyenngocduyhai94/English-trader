@@ -7,6 +7,7 @@
 // =============================================================
 
 import { AFFIXES2, ROOTS2, WORDS2, CITY_CURRICULUM } from './world.js';
+import { AFFIXES3, ROOTS3, WORDS3, TOPICS } from './ielts-words.js';
 import { SENSES, WHY, MEMO_TIPS } from './explain.js';
 
 const ETY = (w) => `https://www.etymonline.com/word/${w}`;
@@ -21,7 +22,7 @@ export const AFFIXES = {
               note: 'Từ tiếng Latin "prae" (trước). Đọc /priː/ khi có trọng âm phụ, /prɪ/ khi không.',
               samples: ['preview', 'prepay', 'preserve'] },
   'ex-':    { kind: 'prefix', form: 'ex-', meaning: 'ra ngoài',
-              note: 'Từ tiếng Latin "ex" (ra khỏi). Biển EXIT ở sân bay = lối ra.',
+              note: 'Từ tiếng Latin "ex" (ra khỏi). Biển EXIT ở sân bay = lối ra. Trước nhiều phụ âm, ex- rút thành e- hoặc ef-: emit, event, effect.',
               samples: ['export', 'exit', 'expense'] },
   'im-':    { kind: 'prefix', form: 'in- / im-', meaning: 'vào trong; không (tùy từ)',
               note: 'Đây là HAI tiền tố Latin khác nhau, tình cờ viết giống nhau. Cả hai đều đổi thành im- trước p, b, m (import, impossible), il- trước l (illegal), ir- trước r (irregular).',
@@ -293,9 +294,9 @@ const BANGKOK = [
 
 
 // ---------- Gộp nội dung các thành phố ----------
-Object.assign(AFFIXES, AFFIXES2);
-Object.assign(ROOTS, ROOTS2);
-Object.assign(WORDS, WORDS2);
+Object.assign(AFFIXES, AFFIXES2, AFFIXES3);
+Object.assign(ROOTS, ROOTS2, ROOTS3);
+Object.assign(WORDS, WORDS2, WORDS3);
 for (const [id, a] of Object.entries(AFFIXES)) Object.assign(a, SENSES[id]);
 for (const [id, w] of Object.entries(WORDS)) {
   w.id = id;
@@ -304,11 +305,17 @@ for (const [id, w] of Object.entries(WORDS)) {
 }
 
 // Lộ trình: thứ tự thành phố
-export const ROUTE = ['bangkok', 'shanghai', 'tokyo', 'amsterdam', 'newyork'];
+export const ROUTE = ['bangkok', 'shanghai', 'tokyo', 'amsterdam', 'newyork', 'dublin', 'reykjavik', 'moscow', 'seoul', 'taipei', 'kualalumpur', 'bali'];
 const PER_CITY = { bangkok: BANGKOK, ...CITY_CURRICULUM };
+// 7 thành phố mới học từ theo chủ đề IELTS (mỗi chủ đề có city riêng trong js/ielts-words.js)
+for (const t of TOPICS) PER_CITY[t.city] = [...(PER_CITY[t.city] || []), ...t.ids];
 export const CURRICULUM = ROUTE.flatMap((c) => PER_CITY[c]);
-export const ITEM_CITY = {};
+export const ITEM_CITY = {}, ITEM_TOPIC = {};
 for (const c of ROUTE) for (const id of PER_CITY[c]) ITEM_CITY[id] = c;
+for (const t of TOPICS) for (const id of t.ids) ITEM_TOPIC[id] = t;
+export { TOPICS };
+// Các từ học được cho tới hết một thành phố. Bài đọc của thành phố nào chỉ đòi từ tới đó.
+export const wordsUpTo = (city) => CURRICULUM.filter((id) => id.startsWith('w:') && ROUTE.indexOf(ITEM_CITY[id]) <= ROUTE.indexOf(city)).map((id) => WORDS[id.slice(2)].word);
 
 // ---------- Game: thành phố & hàng hóa ----------
 export const CITIES = [
@@ -322,17 +329,37 @@ export const CITIES = [
     blurb: 'Kênh đào, xe đạp, hoa tulip và ngân hàng.' },
   { id: 'newyork', name: 'New York', country: 'Mỹ', flag: '🇺🇸', ticket: 2500, needWords: 100, ready: true,
     blurb: 'Phố Wall, đầu tư, siêu thị và pizza.' },
+  { id: 'dublin', name: 'Dublin', country: 'Ireland', flag: '🇮🇪', ticket: 2800, needWords: 123, ready: true,
+    blurb: 'Quán nhạc, vách đá biển và thư viện cổ. Từ vựng du lịch và văn hóa.' },
+  { id: 'reykjavik', name: 'Reykjavik', country: 'Iceland', flag: '🇮🇸', ticket: 3100, needWords: 146, ready: true,
+    blurb: 'Suối nước nóng, thác nước và núi lửa. Từ vựng môi trường.' },
+  { id: 'moscow', name: 'Moskva', country: 'Nga', flag: '🇷🇺', ticket: 3400, needWords: 168, ready: true,
+    blurb: 'Quảng trường Đỏ, ga tàu như cung điện. Từ vựng kinh tế và việc làm.' },
+  { id: 'seoul', name: 'Seoul', country: 'Hàn Quốc', flag: '🇰🇷', ticket: 3700, needWords: 193, ready: true,
+    blurb: 'Cung điện cổ, hanbok và đồ nướng. Từ vựng giáo dục.' },
+  { id: 'taipei', name: 'Đài Bắc', country: 'Đài Loan', flag: '🇹🇼', ticket: 4000, needWords: 217, ready: true,
+    blurb: 'Chợ đêm, trà sữa và nhà máy linh kiện. Từ vựng công nghệ.' },
+  { id: 'kualalumpur', name: 'Kuala Lumpur', country: 'Malaysia', flag: '🇲🇾', ticket: 4300, needWords: 241, ready: true,
+    blurb: 'Tháp đôi, động Batu và nasi lemak. Từ vựng đô thị và giao thông.' },
+  { id: 'bali', name: 'Bali', country: 'Indonesia', flag: '🇮🇩', ticket: 4600, needWords: 266, ready: true,
+    blurb: 'Đền biển, ruộng bậc thang. Từ vựng sức khỏe, số liệu và xu hướng.' },
 ];
 
 // Hàng hóa: rẻ ở nơi sản xuất (cheap), đắt ở nơi xa (dear). Mua rẻ chỗ này, bay đi bán đắt chỗ khác.
 export const GOODS = [
-  { id: 'rice',   name: 'Gạo thơm',    en: 'rice',        icon: '🌾', base: 40,  cheap: ['bangkok'],   dear: ['tokyo', 'amsterdam'] },
+  { id: 'rice',   name: 'Gạo thơm',    en: 'rice',        icon: '🌾', base: 40,  cheap: ['bangkok'],   dear: ['tokyo', 'amsterdam', 'reykjavik'] },
   { id: 'silk',   name: 'Lụa',         en: 'silk',        icon: '🧣', base: 120, cheap: ['shanghai'],  dear: ['newyork', 'amsterdam'] },
-  { id: 'spice',  name: 'Gia vị',      en: 'spices',      icon: '🌶️', base: 70,  cheap: ['bangkok'],   dear: ['amsterdam', 'newyork'] },
+  { id: 'spice',  name: 'Gia vị',      en: 'spices',      icon: '🌶️', base: 70,  cheap: ['bangkok'],   dear: ['amsterdam', 'newyork', 'dublin'] },
   { id: 'mango',  name: 'Xoài sấy',    en: 'dried mango', icon: '🥭', base: 55,  cheap: ['bangkok'],   dear: ['tokyo', 'newyork'] },
-  { id: 'tea',    name: 'Trà xanh',    en: 'green tea',   icon: '🍵', base: 80,  cheap: ['shanghai', 'tokyo'], dear: ['amsterdam', 'newyork'] },
+  { id: 'tea',    name: 'Trà xanh',    en: 'green tea',   icon: '🍵', base: 80,  cheap: ['shanghai', 'tokyo', 'taipei'], dear: ['amsterdam', 'newyork', 'moscow'] },
   { id: 'camera', name: 'Máy ảnh',     en: 'camera',      icon: '📷', base: 300, cheap: ['tokyo'],     dear: ['bangkok', 'amsterdam'] },
   { id: 'cheese', name: 'Phô mai',     en: 'cheese',      icon: '🧀', base: 90,  cheap: ['amsterdam'], dear: ['bangkok', 'shanghai', 'tokyo'] },
   { id: 'tulip',  name: 'Củ hoa tulip', en: 'tulip bulbs', icon: '🌷', base: 60,  cheap: ['amsterdam'], dear: ['tokyo', 'newyork'] },
-  { id: 'coffee', name: 'Cà phê hạt',  en: 'coffee beans', icon: '☕', base: 100, cheap: ['newyork'],  dear: ['shanghai', 'tokyo'] },
+  { id: 'coffee', name: 'Cà phê hạt',  en: 'coffee beans', icon: '☕', base: 100, cheap: ['newyork'],  dear: ['shanghai', 'tokyo', 'seoul'] },
+  // Hàng của các thành phố mới: chỉ bày ở chợ khi đã tới nơi sản xuất
+  { id: 'sweater', name: 'Áo len',     en: 'wool sweater', icon: '🧥', base: 160, cheap: ['dublin', 'reykjavik'], dear: ['newyork', 'tokyo', 'moscow'], later: true },
+  { id: 'doll',   name: 'Búp bê gỗ',   en: 'wooden doll', icon: '🪆', base: 110, cheap: ['moscow'],    dear: ['newyork', 'tokyo', 'dublin'], later: true },
+  { id: 'cosmetics', name: 'Mỹ phẩm',  en: 'cosmetics',   icon: '💄', base: 180, cheap: ['seoul'],     dear: ['bangkok', 'moscow', 'bali'], later: true },
+  { id: 'parts',  name: 'Linh kiện máy tính', en: 'computer parts', icon: '🔌', base: 280, cheap: ['taipei'], dear: ['dublin', 'moscow', 'kualalumpur'], later: true },
+  { id: 'batik',  name: 'Vải batik',   en: 'batik cloth', icon: '🧵', base: 130, cheap: ['kualalumpur', 'bali'], dear: ['amsterdam', 'dublin', 'reykjavik'], later: true },
 ];

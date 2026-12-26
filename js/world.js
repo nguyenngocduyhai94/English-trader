@@ -26,7 +26,7 @@ export const AFFIXES2 = {
   'un-':    { kind: 'prefix', form: 'un-', meaning: 'không; làm ngược lại',
               note: 'Tiền tố gốc Anh cổ. un + tính từ = không… (unusual); un + động từ = làm ngược lại (unpack = mở đồ ra).', samples: ['unpack', 'unlock', 'unusual'] },
   'dis-':   { kind: 'prefix', form: 'dis-', meaning: 'không; ngược lại; tách ra, bớt đi',
-              note: 'Latin "dis-" (tách rời). dislike = không thích.', samples: ['dislike', 'disagree', 'disappear'] },
+              note: 'Latin "dis-" (tách rời). dislike = không thích. Trước f thì viết dif-: differ, difference.', samples: ['dislike', 'disagree', 'disappear'] },
   '-ful':   { kind: 'suffix', form: '-ful', pos: 'tính từ', meaning: 'đầy, có nhiều …; lượng đầy một …',
               note: 'Đọc nhẹ /fəl/. Chỉ viết MỘT chữ l: useful, careful.', samples: ['useful', 'careful'] },
   '-less':  { kind: 'suffix', form: '-less', pos: 'tính từ', meaning: 'không có …',

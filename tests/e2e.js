@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { CURRICULUM, WORDS } from '../js/data.js';
+import { CURRICULUM, WORDS, ROUTE, CITIES, ITEM_CITY } from '../js/data.js';
+import { READINGS } from '../js/readings.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems, passageItems } from '../js/translate.js';
 import { getLesson, lessonQs, answerOf } from '../js/grammar-logic.js';
@@ -293,7 +294,7 @@ await step('tập nói trên iOS 27: nói nhiều lần liên tiếp micro vẫn
 
 await step('tập đọc: khóa bài có từ chưa học, trả lời đúng được thưởng một lần, đọc to cả bài', async () => {
   const p = await open(old()); await fakeMic(p); await p.reload(); await go(p, 'library'); await shot(p, 'library');
-  assert.equal(await p.locator('.game.locked').count(), 15);
+  assert.equal(await p.locator('.game.locked').count(), READINGS.length - 3);
   for (let round = 0; round < 2; round++) {
     await go(p, 'library'); await p.locator('[data-reading=trip]').click(); if (!round) await shot(p, 'reading');
     await p.locator('[data-word]').first().click(); await p.locator('.sheet .word').waitFor(); await p.locator('.sheet > [data-act=sheet-close]').click();
@@ -414,6 +415,36 @@ await step('ngữ pháp: học bài, sai được giải thích và hỏi lại,
   const s = await saved(p); assert.equal(s.coins, 1021); assert.equal(s.gram.done.be.best, 7);
   await p.reload(); await go(p, 'grammar'); assert.match(await p.locator('.btn.primary[data-gram]').getAttribute('data-gram'), /pres/);
   await p.locator('[data-act=gm-mix]').click(); assert.match(await p.locator('.count').innerText(), /Câu 1\/9 · am/);
+});
+
+// Người đã học hết bài của các thành phố đứng trước `city`
+const upTo = (city, over = {}) => {
+  const n = CURRICULUM.findIndex((id) => ITEM_CITY[id] === city), at = ROUTE.indexOf(city);
+  return old({ cursor: n, coins: 20000, city: ROUTE[at - 1], visited: ROUTE.slice(0, at),
+    items: Object.fromEntries(CURRICULUM.slice(0, n).map((id) => [id, { box: 3, due: Date.now() + DAY, right: 3, wrong: 0, added: Date.now() - 9 * DAY }])), ...over });
+};
+
+await step('thành phố mới: mua vé Dublin, học từ theo chủ đề, đủ cảnh, món, chợ, quà', async () => {
+  const p = await open(upTo('dublin'));
+  await go(p, 'lesson'); await p.getByText('Bài mới đang chờ ở').waitFor();
+  await go(p, 'airport'); assert.equal(await p.locator('.city').count(), ROUTE.length);
+  assert.equal(await p.locator('[data-fly=reykjavik]').isDisabled(), true); await shot(p, 'airport');
+  await p.locator('[data-fly=dublin]').click();
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('english-trader-v1')).city === 'dublin');
+  assert.equal((await saved(p)).coins, 20000 - CITIES.find((c) => c.id === 'dublin').ticket);
+  await go(p, 'lesson'); assert.match(await p.locator('.count').innerText(), /Du lịch & văn hóa/); await shot(p, 'lesson-dublin');
+  await go(p, 'market'); await p.getByText('Áo len').waitFor(); assert.equal(await p.getByText('Mỹ phẩm').count(), 0);
+  await go(p, 'dict'); await p.locator('.roadmap summary').click(); assert.equal(await p.locator('.road').count(), ROUTE.length); await shot(p, 'roadmap');
+});
+
+await step('7 thành phố mới: cảnh, món và quà nào cũng mở được', async () => {
+  for (const c of ROUTE.slice(5)) {
+    const p = await open(upTo(c, { city: c, visited: ROUTE.slice(0, ROUTE.indexOf(c) + 1) }));
+    await go(p, 'sights'); assert.equal(await p.locator('.photo').count(), 5, c); await shot(p, `sights-${c}`);
+    await go(p, 'food'); assert.equal(await p.locator('[data-dish]').count(), 5, c); await p.locator('[data-dish="0"]').click(); await shot(p, `dish-${c}`);
+    await go(p, 'invest'); await shot(p, `invest-${c}`);
+    await p.context().close();
+  }
 });
 
 await step('chạy được khi mất mạng', async () => {
