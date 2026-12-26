@@ -131,6 +131,15 @@ button:disabled { opacity: .45; cursor: default; }
 .example .vi { color: var(--sub); font-size: 15px; }
 .tip { background: #f8fafc; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
 .tip.warn { background: var(--amber-l); border-color: #fde68a; }
+.why { background: #f8fafc; border-left: 3px solid var(--green-t); border-radius: 0 10px 10px 0; padding: 10px 12px; }
+.why small { display: block; font-size: 12px; color: var(--sub-d); font-weight: 700; } .why p { margin: 2px 0 0; font-size: 15px; line-height: 1.5; }
+.fb .why { background: #fff; margin-top: 8px; }
+.senses { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.senses li { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.sense-m { display: flex; align-items: center; gap: 8px; color: #14532d; font-size: 17px; }
+.sense-m i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--green-l); font-style: normal; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.sense-ex { margin-top: 6px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sense-ex div span { display: block; color: var(--sub-d); } .sense-ex .spk.slow { display: none; }
 .src { font-size: 13px; }
 
 /* ---------- Câu hỏi ---------- */

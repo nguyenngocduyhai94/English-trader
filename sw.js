@@ -1,10 +1,10 @@
 // Service worker: lưu app vào máy để mở nhanh và dùng được khi mất mạng.
 // Mỗi lần cập nhật app, tăng VERSION để máy tải bản mới.
-const VERSION = 'v1.9.0';
+const VERSION = 'v1.10.0';
 const CACHE = `english-trader-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.js', './js/logic.js', './js/data.js', './js/world.js', './js/travel.js', './js/shop.js', './js/ipa.js', './js/phrasebank.js', './js/readings.js', './js/translations.js', './js/translate.js', './js/store.js', './js/speech.js',
+  './js/app.js', './js/logic.js', './js/data.js', './js/world.js', './js/explain.js', './js/travel.js', './js/shop.js', './js/ipa.js', './js/phrasebank.js', './js/readings.js', './js/translations.js', './js/translate.js', './js/store.js', './js/speech.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 

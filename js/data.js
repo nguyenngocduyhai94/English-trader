@@ -7,13 +7,14 @@
 // =============================================================
 
 import { AFFIXES2, ROOTS2, WORDS2, CITY_CURRICULUM } from './world.js';
+import { SENSES, WHY, MEMO_TIPS } from './explain.js';
 
 const ETY = (w) => `https://www.etymonline.com/word/${w}`;
 
 // ---------- Tiền tố & hậu tố ----------
 export const AFFIXES = {
   // Tiền tố (đứng đầu từ)
-  're-':    { kind: 'prefix', form: 're-', meaning: 'lại, trở lại, về phía sau',
+  're-':    { kind: 'prefix', form: 're-', meaning: 'lại (lần nữa); trở lại, ngược về',
               note: 'Từ tiếng Latin "re-". Gặp rất nhiều trong du lịch: return, refund, reserve.',
               samples: ['review', 'repay', 'return'] },
   'pre-':   { kind: 'prefix', form: 'pre-', meaning: 'trước',
@@ -22,24 +23,24 @@ export const AFFIXES = {
   'ex-':    { kind: 'prefix', form: 'ex-', meaning: 'ra ngoài',
               note: 'Từ tiếng Latin "ex" (ra khỏi). Biển EXIT ở sân bay = lối ra.',
               samples: ['export', 'exit', 'expense'] },
-  'im-':    { kind: 'prefix', form: 'im- / in-', meaning: 'vào trong',
-              note: 'Latin "in-" (vào). Đứng trước p, b, m thì đổi thành im-. Cẩn thận: còn một tiền tố in-/im- khác nghĩa là "không" (impossible = không thể).',
-              samples: ['import'] },
-  'trans-': { kind: 'prefix', form: 'trans-', meaning: 'băng qua, sang phía bên kia',
+  'im-':    { kind: 'prefix', form: 'in- / im-', meaning: 'vào trong; không (tùy từ)',
+              note: 'Đây là HAI tiền tố Latin khác nhau, tình cờ viết giống nhau. Cả hai đều đổi thành im- trước p, b, m (import, impossible), il- trước l (illegal), ir- trước r (irregular).',
+              samples: ['import', 'invest'] },
+  'trans-': { kind: 'prefix', form: 'trans-', meaning: 'sang phía bên kia; xuyên suốt',
               note: 'Latin "trans" (qua, ngang qua). Transit ở sân bay = quá cảnh.',
               samples: ['transport', 'transfer', 'transaction'] },
 
   // Hậu tố (đứng cuối từ) — kèm loại từ
-  '-er':    { kind: 'suffix', form: '-er', pos: 'danh từ', meaning: 'người (hoặc vật) làm việc gì',
+  '-er':    { kind: 'suffix', form: '-er', pos: 'danh từ', meaning: 'người (hoặc vật) làm việc gì; hơn (sau tính từ)',
               note: 'Gắn vào động từ để chỉ người làm: trade → trader (người buôn).',
               samples: ['trader', 'traveler', 'viewer'] },
   '-ment':  { kind: 'suffix', form: '-ment', pos: 'danh từ', meaning: 'hành động / kết quả của việc gì',
               note: 'Biến động từ thành danh từ: pay → payment (sự trả tiền, khoản thanh toán).',
               samples: ['payment'] },
-  '-able':  { kind: 'suffix', form: '-able', pos: 'tính từ', meaning: 'có thể … được',
+  '-able':  { kind: 'suffix', form: '-able', pos: 'tính từ', meaning: 'có thể … được; cần được …',
               note: 'Đọc nhẹ /əbəl/. portable = có thể mang được.',
               samples: ['portable', 'payable', 'changeable'] },
-  '-tion':  { kind: 'suffix', form: '-tion / -ation', pos: 'danh từ', meaning: 'hành động / sự việc',
+  '-tion':  { kind: 'suffix', form: '-tion / -ation / -ion', pos: 'danh từ', meaning: 'hành động / sự việc',
               note: 'Đọc /ʃən/. Trọng âm thường rơi vào âm tiết NGAY TRƯỚC -tion: reser-VA-tion.',
               samples: ['reservation', 'transaction'] },
   '-ive':   { kind: 'suffix', form: '-ive', pos: 'tính từ', meaning: 'có tính chất …',
@@ -49,9 +50,9 @@ export const AFFIXES = {
 
 // ---------- Gốc từ ----------
 export const ROOTS = {
-  view:  { form: 'view', meaning: 'nhìn, xem', origin: 'Tiếng Pháp cổ "veue/vue", từ "veoir" (nhìn).',
+  view:  { form: 'view', meaning: 'nhìn, xem', origin: 'Tiếng Pháp cổ "veue", từ Latin "videre" (nhìn). Cùng nguồn với gốc vis/vid (visit, video).',
            words: ['review', 'preview', 'viewer'] },
-  pay:   { form: 'pay', meaning: 'trả (tiền)', origin: 'Tiếng Pháp cổ "paier" (trả tiền).',
+  pay:   { form: 'pay', meaning: 'trả (tiền)', origin: 'Tiếng Pháp cổ "paier", từ Latin "pacare" (làm cho yên lòng): trả đủ tiền thì chủ nợ yên lòng.',
            words: ['payment', 'repay', 'prepay', 'payable'] },
   port:  { form: 'port', meaning: 'mang, chở', origin: 'Latin "portare" (mang, chở).',
            trap: 'Bẫy: airport, passport thì "port" lại là CẢNG/CỬA (Latin "portus"), không phải "mang".',
@@ -74,8 +75,8 @@ export const ROOTS = {
   fund:  { form: 'fund', meaning: 'rót, đổ', origin: 'Latin "fundere" (rót, đổ).',
            trap: 'Bẫy: "fund" (quỹ tiền) là gốc KHÁC (Latin "fundus" = đáy, nền).',
            words: ['refund'] },
-  trade: { form: 'trade', meaning: 'buôn bán', origin: 'Tiếng Anh: trade (buôn bán).', words: ['trader'] },
-  travel:{ form: 'travel', meaning: 'đi du lịch, đi xa', origin: 'Tiếng Anh: travel.', words: ['traveler'] },
+  trade: { form: 'trade', meaning: 'buôn bán', origin: 'Ban đầu nghĩa là "con đường, lối đi" (của tàu buôn), sau thành việc làm ăn, buôn bán.', words: ['trader'] },
+  travel:{ form: 'travel', meaning: 'đi du lịch, đi xa', origin: 'Cùng nguồn với "travail" (làm việc vất vả): ngày xưa đi xa rất cực.', words: ['traveler'] },
 };
 
 // ---------- Từ vựng ----------
@@ -87,7 +88,7 @@ export const WORDS = {
     parts: [['re-', 'lại', 'prefix'], ['view', 'nhìn, xem', 'root']],
     literal: 'nhìn lại, xem lại', meaning: 'xem xét, đánh giá; bài đánh giá (review khách sạn)',
     ex: ['I always read hotel reviews before I book.', 'Mình luôn đọc đánh giá khách sạn trước khi đặt.'],
-    family: ['reviewer (người đánh giá)'], tip: 'Xem lại một lần nữa → mới đánh giá được.', src: ETY('review') },
+    family: ['reviewer (người đánh giá)'], tip: '', src: ETY('review') },
   preview: { word: 'preview', pos: 'danh từ / động từ', ipa: '/ˈpriː.vjuː/', stress: 'PRE-view',
     parts: [['pre-', 'trước', 'prefix'], ['view', 'nhìn, xem', 'root']],
     literal: 'xem trước', meaning: 'bản xem trước; xem trước',
@@ -116,8 +117,8 @@ export const WORDS = {
     ex: ['You need to prepay for the room.', 'Anh cần trả tiền phòng trước.'],
     family: ['prepaid (đã trả trước): prepaid SIM card'], tip: 'Sim "trả trước" = prepaid.', src: ETY('prepay') },
   payable: { word: 'payable', pos: 'tính từ', ipa: '/ˈpeɪ.ə.bəl/', stress: 'PAY-a-ble',
-    parts: [['pay', 'trả tiền', 'root'], ['-able', 'có thể … được', 'suffix']],
-    literal: 'có thể trả được', meaning: 'phải trả, cần thanh toán (hóa đơn)',
+    parts: [['pay', 'trả tiền', 'root'], ['-able', 'cần được …', 'suffix']],
+    literal: 'cần được trả', meaning: 'phải trả, cần thanh toán (hóa đơn)',
     ex: ['The bill is payable at the front desk.', 'Hóa đơn thanh toán tại quầy lễ tân.'],
     family: ['payment'], tip: '', src: ETY('payable') },
 
@@ -141,7 +142,7 @@ export const WORDS = {
     parts: [['re-', 'trở lại', 'prefix'], ['port', 'mang, chở', 'root']],
     literal: 'mang (tin) trở lại', meaning: 'báo cáo; bản báo cáo',
     ex: ['Please report your lost bag at the counter.', 'Vui lòng báo mất hành lý tại quầy.'],
-    family: ['reporter (phóng viên)'], tip: 'Đi xa về, mang tin trở lại báo cho mọi người.', src: ETY('report') },
+    family: ['reporter (phóng viên)'], tip: '', src: ETY('report') },
   portable: { word: 'portable', pos: 'tính từ', ipa: '/ˈpɔːr.t̬ə.bəl/', stress: 'POR-ta-ble',
     parts: [['port', 'mang, chở', 'root'], ['-able', 'có thể … được', 'suffix']],
     literal: 'có thể mang được', meaning: 'xách tay, mang theo được',
@@ -155,13 +156,13 @@ export const WORDS = {
 
   // --- gốc serv (giữ) ---
   reserve: { word: 'reserve', pos: 'động từ', ipa: '/rɪˈzɝːv/', stress: 're-SERVE',
-    parts: [['re-', 'về phía sau', 'prefix'], ['serve', 'giữ', 'root']],
-    literal: 'giữ lại phía sau', meaning: 'đặt trước, giữ chỗ',
+    parts: [['re-', 'lại', 'prefix'], ['serve', 'giữ', 'root']],
+    literal: 'giữ lại, cất riêng ra', meaning: 'đặt trước, giữ chỗ',
     ex: ['I would like to reserve a table for two.', 'Tôi muốn đặt bàn cho hai người.'],
     family: ['reserved (đã đặt chỗ)'], tip: 'Chữ s đọc thành /z/: ri-ZƠ(R)V.', src: ETY('reserve') },
   reservation: { word: 'reservation', pos: 'danh từ', ipa: '/ˌrez.ɚˈveɪ.ʃən/', stress: 'res-er-VA-tion',
-    parts: [['re-', 'về phía sau', 'prefix'], ['serv', 'giữ', 'root'], ['-ation', 'sự việc', 'suffix']],
-    literal: 'sự giữ lại', meaning: 'sự đặt chỗ (phòng, bàn, vé)',
+    parts: [['re-', 'lại', 'prefix'], ['serv', 'giữ', 'root'], ['-ation', 'việc', 'suffix']],
+    literal: 'việc giữ lại', meaning: 'sự đặt chỗ (phòng, bàn, vé)',
     ex: ['I have a reservation under the name Hai.', 'Tôi có đặt phòng tên Hải.'],
     family: ['reserve'], tip: '', src: ETY('reservation') },
   preserve: { word: 'preserve', pos: 'động từ', ipa: '/prɪˈzɝːv/', stress: 'pre-SERVE',
@@ -178,7 +179,7 @@ export const WORDS = {
     family: ['expensive', 'spend (tiêu tiền — cùng nguồn Latin)'], tip: 'Tiền "chảy ra ngoài" ví.', src: ETY('expense') },
   expensive: { word: 'expensive', pos: 'tính từ', ipa: '/ɪkˈspen.sɪv/', stress: 'ex-PEN-sive',
     parts: [['ex-', 'ra ngoài', 'prefix'], ['pens', 'cân, trả tiền', 'root'], ['-ive', 'có tính chất', 'suffix']],
-    literal: 'có tính chất tốn tiền ra ngoài', meaning: 'đắt',
+    literal: 'có tính chất chi nhiều tiền ra', meaning: 'đắt',
     ex: ['This bag is too expensive.', 'Cái túi này đắt quá.'],
     family: ['inexpensive (không đắt, rẻ)'], tip: 'Trái nghĩa: cheap.', src: ETY('expensive') },
 
@@ -189,20 +190,20 @@ export const WORDS = {
     ex: ['I need to transfer money to my partner.', 'Tôi cần chuyển tiền cho đối tác.'],
     family: [], tip: 'Airport transfer = xe đưa đón sân bay.', src: ETY('transfer') },
   transaction: { word: 'transaction', pos: 'danh từ', ipa: '/trænˈzæk.ʃən/', stress: 'trans-AC-tion',
-    parts: [['trans-', 'băng qua', 'prefix'], ['act', 'làm, thúc đẩy', 'root'], ['-tion', 'sự việc', 'suffix']],
-    literal: 'sự thúc đẩy (việc) đi tới cùng', meaning: 'giao dịch (mua bán, ngân hàng)',
+    parts: [['trans-', 'xuyên suốt', 'prefix'], ['act', 'làm', 'root'], ['-ion', 'việc', 'suffix']],
+    literal: 'việc làm xuyên suốt tới khi xong', meaning: 'giao dịch (mua bán, ngân hàng)',
     ex: ['The transaction was completed.', 'Giao dịch đã hoàn tất.'],
-    family: ['transact (giao dịch)'], tip: 'Latin "transigere" = làm cho xong một vụ việc.', src: ETY('transaction') },
+    family: ['transact (giao dịch)'], tip: '', src: ETY('transaction') },
 
   // --- ex- / re- khác ---
   exchange: { word: 'exchange', pos: 'động từ / danh từ', ipa: '/ɪksˈtʃeɪndʒ/', stress: 'ex-CHANGE',
     parts: [['ex-', 'ra ngoài', 'prefix'], ['change', 'đổi', 'root']],
-    literal: 'đổi ra', meaning: 'trao đổi; đổi tiền',
+    literal: 'đưa ra để đổi', meaning: 'trao đổi; đổi tiền',
     ex: ['Where can I exchange money?', 'Tôi đổi tiền ở đâu được?'],
     family: ['exchange rate (tỷ giá)'], tip: '', src: ETY('exchange') },
   changeable: { word: 'changeable', pos: 'tính từ', ipa: '/ˈtʃeɪn.dʒə.bəl/', stress: 'CHANGE-a-ble',
-    parts: [['change', 'đổi', 'root'], ['-able', 'có thể … được', 'suffix']],
-    literal: 'có thể đổi được', meaning: 'hay thay đổi; đổi được',
+    parts: [['change', 'đổi', 'root'], ['-able', 'dễ, hay …', 'suffix']],
+    literal: 'dễ đổi, hay đổi', meaning: 'hay thay đổi; đổi được',
     ex: ['The weather here is changeable.', 'Thời tiết ở đây hay thay đổi.'],
     family: ['exchange'], tip: '', src: ETY('changeable') },
   exit: { word: 'exit', pos: 'danh từ', ipa: '/ˈek.sɪt/', stress: 'EX-it',
@@ -219,7 +220,7 @@ export const WORDS = {
     parts: [['re-', 'trở lại', 'prefix'], ['fund', 'rót, đổ', 'root']],
     literal: 'rót trả lại', meaning: 'hoàn tiền; tiền hoàn lại',
     ex: ['Can I get a refund for this ticket?', 'Vé này tôi được hoàn tiền không?'],
-    family: [], tip: 'Tiền được "rót ngược" lại vào túi bạn.', src: ETY('refund') },
+    family: [], tip: '', src: ETY('refund') },
 
   // --- -er ---
   trader: { word: 'trader', pos: 'danh từ', ipa: '/ˈtreɪ.dɚ/', stress: 'TRA-der',
@@ -295,7 +296,12 @@ const BANGKOK = [
 Object.assign(AFFIXES, AFFIXES2);
 Object.assign(ROOTS, ROOTS2);
 Object.assign(WORDS, WORDS2);
-for (const [id, w] of Object.entries(WORDS)) w.id = id;
+for (const [id, a] of Object.entries(AFFIXES)) Object.assign(a, SENSES[id]);
+for (const [id, w] of Object.entries(WORDS)) {
+  w.id = id;
+  if (WHY[id]) w.why = WHY[id];
+  if (MEMO_TIPS[id]) w.tip = [MEMO_TIPS[id], w.tip].filter(Boolean).join(' ');
+}
 
 // Lộ trình: thứ tự thành phố
 export const ROUTE = ['bangkok', 'shanghai', 'tokyo', 'amsterdam', 'newyork'];

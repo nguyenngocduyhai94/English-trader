@@ -13,6 +13,7 @@ Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài 
 
 ## Cấu trúc
 - `js/data.js` — toàn bộ nội dung học (thêm thành phố/từ mới ở đây).
+- `js/explain.js` — các nghĩa của từng tiền tố/hậu tố và lời giải thích vì sao các mảnh ghép ra nghĩa thật.
 - `js/store.js` — lưu tiến độ trên máy (localStorage). Sau này nối Supabase thay ở đây.
 - `js/speech.js` — phát âm mẫu và nghe người học nói (Web Speech API, en-US). Sau này nối Azure chấm phát âm.
 - `js/logic.js` — luật chơi thuần: chọn đáp án sai, giá chợ, IPA (có kiểm thử).
