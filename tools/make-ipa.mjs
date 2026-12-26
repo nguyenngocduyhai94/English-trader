@@ -9,6 +9,7 @@ import { READINGS } from '../js/readings.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems } from '../js/translate.js';
 import { LESSONS, lessonQs, answerOf } from '../js/grammar-logic.js';
+import { EXAMS } from '../js/ielts.js';
 import { IPA } from '../js/ipa.js';
 
 const { dictionary } = await import(pathToFileURL(process.argv[2]));
@@ -18,7 +19,8 @@ const C = { B: 'b', CH: 'tʃ', D: 'd', DH: 'ð', F: 'f', G: 'ɡ', HH: 'h', JH: '
 const FIX = { read: 'riːd', arrives: 'əˈraɪvz', restaurant: 'ˈrestərɑːnt', history: 'ˈhɪstɚri', thirty: 'ˈθɝːti', thirteen: 'ˌθɝːˈtiːn', houses: 'ˈhaʊzəz', hers: 'hɝːz', accept: 'əkˈsept',
   overhead: 'ˌoʊvɚˈhed', electronic: 'ɪˌlekˈtrɑːnɪk', imports: 'ɪmˈpɔːrts', included: 'ɪnˈkluːdɪd', investors: 'ɪnˈvestɚz', coworkers: 'ˈkoʊˌwɝːkɚz', vietnam: 'ˌviːetˈnɑːm', "lan's": '',
   include: 'ɪnˈkluːd', increase: 'ɪnˈkriːs', enjoy: 'ɪnˈdʒɔɪ', yours: 'jʊrz', received: 'rɪˈsiːvd', close: 'kloʊz', use: 'juːz', fastest: 'ˈfæstɪst', cheapest: 'ˈtʃiːpɪst', deposit: 'dɪˈpɑːzɪt',
-  wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi' };
+  wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi',
+  resume: 'ˈrezəmeɪ', record: 'ˈrekɚd', ingredient: 'ɪnˈɡriːdiənt', headache: 'ˈhedeɪk', ability: 'əˈbɪləti', celebrate: 'ˈseləbreɪt', improve: 'ɪmˈpruːv', replace: 'rɪˈpleɪs', exercise: 'ˈeksɚsaɪz', reusable: 'ˌriːˈjuːzəbəl', encouraging: 'ɪnˈkɝːɪdʒɪŋ', promise: 'ˈprɑːmɪs', limit: 'ˈlɪmɪt' };
 const NAMES = new Set(['mai', 'nam', 'lan', 'huy', 'hoa', 'minh', 'linh', 'phong', 'tuan', 'vy', 'thao', 'duc', 'khoa', 'quynh', 'bao', 'hai']); // tên người Việt: không ghi IPA tiếng Anh
 const ONSET = /^(?:[PBTDKGFVSZMNLRWYH]|HH|CH|JH|SH|TH|DH|ZH|[PBKGF] [LR]|[TD] R|TH R|SH R|[TDKG] W|S [PTKMNLW]|S [PTK] R|S P L|S K W|(?:[PBKFVMHG]|HH|S K) Y)$/;
 export function toIpa(arpa) {
@@ -50,6 +52,7 @@ if (process.argv.includes('--check')) {
   console.log(`khác ${bad.length}/${Object.keys(IPA).length}`, bad.slice(0, 40).map((w) => `${w} ${IPA[w]} ${toIpa(dictionary[w])}`));
 } else {
   const texts = [...Object.values(WORDS).map((w) => w.ex[0]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])]), ...LEVELS.flatMap(levelItems).map((x) => x.en),
+    ...EXAMS.flatMap((e) => e.words.map((w) => w[0])),
     ...LESSONS.flatMap((L) => [...L.ex.map((x) => x[0]), ...L.slips.map((x) => x[1]), ...lessonQs(L).map(answerOf)])];
   const vocab = new Set(Object.keys(WORDS));
   const words = [...new Set(texts.join(' ').toLowerCase().replace(/’/g, "'").split(/[^a-z'ō-]+/).flatMap((w) => w.split('-')).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean))];
