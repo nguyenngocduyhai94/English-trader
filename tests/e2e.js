@@ -261,6 +261,35 @@ await step('tập nói: rời màn hình lúc đang nghe thì không chấm nữ
   await p.waitForTimeout(200); assert.ok(await p.locator('.mission').count()); assert.deepEqual((await saved(p)).speak, {});
 });
 
+// iPhone chạy iOS 27 (WebKit bug 321436): lần nghe thứ hai trở đi chỉ nghe được nếu giọng máy vừa đọc xong
+// và chưa phiên nào bị ngắt bằng stop() / abort(). Có lúc phiên nghe không tự báo kết thúc ngay.
+await step('tập nói trên iOS 27: nói nhiều lần liên tiếp micro vẫn nghe được', async () => {
+  const p = await open(old({ kbMic: true }), { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1' });
+  await p.addInitScript(() => {
+    let n = 0, spoke = 0, broken = false, active = 0; window.mic = { deaf: 0, cut: 0, overlap: 0 };
+    Object.defineProperty(window, 'speechSynthesis', { value: { speaking: false, pending: false, getVoices: () => [], cancel() {}, speak(u) { setTimeout(() => { spoke = Date.now(); if (u.onend) u.onend(); }, 50); } } });
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      start() {
+        n++; if (active) window.mic.overlap++; active++;
+        const deaf = n > 1 && (broken || Date.now() - spoke > 1000);
+        setTimeout(() => { this.onstart(); if (deaf) { window.mic.deaf++; return; }
+          this.onresult({ results: [Object.assign([{ transcript: window.say }], { isFinal: false })] });
+          setTimeout(() => { active--; this.onend(); }, 3200); }, 20); // lâu hơn lúc app chốt câu
+      }
+      stop() { broken = true; window.mic.cut++; } abort() { broken = true; window.mic.cut++; }
+    };
+  });
+  await p.reload(); await go(p, 'speak'); assert.equal((await saved(p)).kbMic, false); // bản cũ khóa nhầm sang bàn phím
+  for (let i = 0; i < 4; i++) {
+    const w = byWord(await p.locator('.card.q .meta').first().innerText());
+    await p.evaluate((t) => { window.say = t; }, w.ex[0]); await p.locator('[data-act=sp-listen]').click();
+    await p.locator('#sphead', { hasText: 'Nói đi' }).waitFor();
+    if (i % 2) await p.locator('[data-act=sp-stop]').click(); // xen kẽ: tự chốt / bấm "nói xong"
+    await p.locator('.fb.ok').waitFor(); await p.locator('[data-act=sp-next]').click();
+  }
+  assert.deepEqual(await p.evaluate(() => window.mic), { deaf: 0, cut: 0, overlap: 0 });
+});
+
 await step('tập đọc: khóa bài có từ chưa học, trả lời đúng được thưởng một lần, đọc to cả bài', async () => {
   const p = await open(old()); await fakeMic(p); await p.reload(); await go(p, 'library'); await shot(p, 'library');
   assert.equal(await p.locator('.game.locked').count(), 15);

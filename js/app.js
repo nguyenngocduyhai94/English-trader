@@ -874,7 +874,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.9 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.9.1 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -1345,7 +1345,7 @@ function renderSpeak() {
     }
     startSpeak(speakList(), 'Hải quan · Tập nói', 'home');
   }
-  const T = ctx, kb = st().kbMic || !canListen();
+  const T = ctx, kb = st().kbMic || T.kb || !canListen();
   if (T.idx >= T.list.length) {
     const good = T.results.filter(Boolean).length, again = T.list.length - good;
     return `${backbar(T.title, T.from)}<main class="page center"><div class="card big">
@@ -1380,7 +1380,7 @@ function renderSpeak() {
       ${dock('<button class="btn primary big" data-act="sp-grade">Chấm câu vừa nói</button>')}`;
   } else {
     body = `${T.note ? `<div class="card hint">${T.note}</div>` : ''}
-      ${T.on ? `<div class="card q live"><div class="q-label">Đang nghe…</div><div id="splive" class="q-word vi en-s">${esc(T.live) || '…'}</div></div>` : ''}
+      ${T.on ? `<div class="card q live"><div id="sphead" class="q-label">${T.ready ? '🎤 Nói đi, máy đang nghe…' : '⏳ Đang mở micro, chờ chút…'}</div><div id="splive" class="q-word vi en-s">${esc(T.live) || '…'}</div></div>` : ''}
       <div class="row"><button class="link-btn" data-act="sp-kb">Micro không chạy?</button><button class="link-btn" data-act="sp-skip">Bỏ qua câu này</button></div>
       ${dock(`<button class="btn big ${T.on ? 'rec' : 'primary'}" data-act="${T.on ? 'sp-stop' : 'sp-listen'}">${T.on ? '⏹ Nói xong rồi' : '🎤 Bấm rồi nói'}</button>`)}`;
   }
@@ -1412,17 +1412,21 @@ function speakHeard(alts) {
 function speakListen() {
   const T = ctx;
   if (T.on) return;
-  T.on = true; T.live = ''; T.note = '';
+  T.on = true; T.ready = false; T.live = ''; T.note = '';
   const mine = (fn) => (x) => { if (ctx === T && screen === 'speak' && T.on) fn(x); };
   render();
   listen({
+    onStart: mine(() => { T.ready = true; render(); }),
     onText: mine((t) => { T.live = t; const el = document.getElementById('splive'); if (el) el.textContent = t; }),
     onDone: mine(speakHeard),
     onFail: mine((why) => {
       T.on = false;
       if (why === 'network') T.note = '📶 Cần có mạng để máy nghe giọng nói. Kiểm tra mạng rồi thử lại.';
       else if (why === 'silent' && ++T.silent < 2) T.note = '🙉 Chưa nghe thấy gì. Bấm nút rồi nói ngay, đưa điện thoại gần miệng hơn.';
-      else {
+      else if (why === 'silent') {
+        T.kb = true; // chỉ đổi trong lượt này: có khi lát sau micro nghe lại được
+        T.note = '🙉 Micro mở mà không nghe thấy gì hai lần liền. Một số bản iOS 27 bị lỗi này, đóng hẳn app rồi mở lại thường sẽ hết. Muốn học tiếp ngay thì nói qua bàn phím nhé.';
+      } else {
         st().kbMic = true; S.save();
         T.note = why === 'denied' ? '🔒 App chưa được phép dùng micro. Bạn nói qua bàn phím nhé, cách này vẫn được chấm như thường.'
           : '🎤 Micro trong app không chạy trên máy này. Bạn nói qua bàn phím nhé, cách này vẫn được chấm như thường.';
@@ -1938,7 +1942,7 @@ document.addEventListener('click', (e) => {
     case 'sp-stop': finishListen(); return;
     case 'sp-show': stopListen(); ctx.on = false; ctx.show = true; render(); return;
     case 'sp-kb': stopListen(); ctx.on = false; ctx.note = ''; st().kbMic = true; S.save(); render(); return;
-    case 'sp-mic': ctx.note = ''; ctx.silent = 0; st().kbMic = false; S.save(); render(); return;
+    case 'sp-mic': ctx.note = ''; ctx.silent = 0; ctx.kb = false; st().kbMic = false; S.save(); render(); return;
     case 'sp-grade': {
       const text = document.getElementById('sptext').value.trim();
       if (!text) { toast('Chưa có chữ nào. Bấm micro trên bàn phím rồi nói nhé'); return; }
