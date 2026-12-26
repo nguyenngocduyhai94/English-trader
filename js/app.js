@@ -6,6 +6,8 @@ import { naturalRewrites, topicMatches } from './phrasebank.js';
 import { READINGS } from './readings.js';
 import { LEVELS } from './translations.js';
 import { levelItems, passageItems, getLevel, gradeEn, gradeVi } from './translate.js';
+import { STAGES } from './grammar.js';
+import { LESSONS, getLesson, lessonQs, getQ, typedText, gradeGram, mixIds, GRAM_PASS } from './grammar-logic.js';
 import * as S from './store.js';
 import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, SPEAK_PASS, soundTips, readingWords, isForm, VI_MARKS, spellWhy } from './logic.js';
 import { speak, speakSoon, stopSpeak, canSpeak, canListen, listen, finishListen, stopListen } from './speech.js';
@@ -13,7 +15,7 @@ import { speak, speakSoon, stopSpeak, canSpeak, canListen, listen, finishListen,
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading', 'trans']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading', 'trans', 'gram']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -360,6 +362,7 @@ function renderHome() {
   const places = [
     { go: 'lesson', icon: '🏨', name: 'Khách sạn', sub: left ? `Học ${left} mục mới` : 'Đã học đủ hôm nay', hot: left > 0 },
     { go: 'review', icon: '☕', name: 'Quán cà phê', sub: due ? S.reviewLeft() ? `Ôn ${S.reviewLeft()} thẻ hôm nay` : `Đủ hôm nay, còn ${due} thẻ` : 'Không có thẻ cần ôn', hot: S.reviewLeft() > 0 },
+    { go: 'grammar', icon: '🏫', name: 'Trường học', sub: nextGram() ? `Ngữ pháp: ${esc(nextGram().name)}` : 'Ôn trộn ngữ pháp' },
     { go: 'write', icon: '✍️', name: 'Góc viết', sub: 'Tự đặt câu, được sửa lỗi' },
     { go: 'speak', icon: '🛂', name: 'Hải quan', sub: 'Tập nói bằng từ đã học' },
     { go: 'library', icon: '📚', name: 'Thư viện', sub: 'Tập đọc bằng từ đã học' },
@@ -1681,6 +1684,134 @@ function renderTrans() {
   </main>`;
 }
 
+// ================= Ngữ pháp (Trường học) =================
+const GRAM_COINS = 3;
+const gramPassed = (L) => (st().gram.done[L.id]?.best || 0) >= L.q.length * GRAM_PASS;
+const nextGram = () => LESSONS.find((L) => !gramPassed(L));
+
+function renderGrammar() {
+  const s = st(), next = nextGram(), learned = LESSONS.filter((L) => s.gram.done[L.id]).length, passed = LESSONS.filter(gramPassed).length;
+  let no = 0;
+  return `${header()}${backbar('Trường học · Ngữ pháp')}<main class="page">
+    <div class="card big">
+      <div class="row"><h3>${next ? `${next.icon} ${passed ? 'Bài tiếp theo' : 'Bắt đầu từ đây'}: ${esc(next.name)}` : '🎓 Đã qua hết 20 bài!'}</h3><small>${passed}/${LESSONS.length} bài</small></div>
+      <div class="bar"><i style="width:${(passed / LESSONS.length) * 100}%"></i></div>
+      <p class="note">${next ? 'Mỗi ngày một bài khoảng 5 phút là vừa. Bài nào biết rồi thì cứ nhảy cóc.' : 'Mỗi ngày ôn trộn một lượt để thành phản xạ.'}</p>
+      ${next ? `<button class="btn primary" data-gram="${next.id}">Học bài này ›</button>` : ''}
+      ${learned ? `<button class="btn ${next ? '' : 'primary'}" data-act="gm-mix">🔀 Ôn trộn 10 câu</button>` : ''}
+    </div>
+    ${STAGES.map((g, i) => `<h3 class="section-title">Chặng ${i + 1} · ${g.name} <small>${g.sub}</small></h3><div class="list">${g.lessons.map((L) => {
+      const d = s.gram.done[L.id]; no++;
+      return `<button class="game" data-gram="${L.id}"><span class="icon">${L.icon}</span><div><b>${no}. ${esc(L.name)}</b><small>${esc(L.sub)}</small></div><small>${gramPassed(L) ? '✅' : d ? `${d.best}/${L.q.length}` : ''}</small><span class="chev">›</span></button>`;
+    }).join('')}</div>`).join('')}
+  </main>`;
+}
+
+function startGram(id) {
+  const list = id ? lessonQs(getLesson(id)).map((q) => q.id) : mixIds(st().gram);
+  screen = 'gram'; sheet = null;
+  ctx = { gm: true, lesson: id, phase: id ? 'learn' : 'quiz', list, total: list.length, idx: 0, right: 0, coins: 0, res: null };
+  if (!id) gramPrep();
+  renderTop();
+}
+function gramPrep() {
+  const T = ctx, q = getQ(T.list[T.idx]);
+  T.res = null; T.text = ''; T.chosen = []; T.scored = false;
+  if (!q) return;
+  if (q.kind === 'pick') T.opts = shuffle(q.opts);
+  if (q.kind === 'order') do T.tiles = shuffle(q.text.split(' ')); while (T.tiles.join(' ') === q.text);
+}
+// Chỉ lần trả lời đầu mới tính điểm; câu sai được hỏi lại một lần ở cuối
+function gramScore(ok) {
+  const T = ctx, id = T.list[T.idx], s = st(), log = s.gram.q[id] = { paid: null, ...s.gram.q[id], ok, last: Date.now() };
+  T.scored = true;
+  if (T.idx < T.total) {
+    if (ok) T.right++; else T.list.push(id);
+    if (ok && log.paid !== S.todayStr()) { log.paid = S.todayStr(); T.coins += GRAM_COINS; s.coins += GRAM_COINS; }
+  }
+  S.save(); checkMission();
+}
+function gramAnswer(given) {
+  const T = ctx, q = getQ(T.list[T.idx]);
+  if (T.res) return;
+  T.text = given || ''; T.res = gradeGram(q, given);
+  if (!T.res.maybe) gramScore(T.res.ok); // "maybe": chờ người học tự nhận
+  renderAnswer();
+  if (T.res.ok) speak(T.res.best);
+}
+function gramNext() {
+  const T = ctx;
+  if (T.res.maybe && !T.scored) gramScore(false); // không tự nhận thì tính là chưa đúng
+  T.idx++;
+  if (T.idx >= T.list.length && T.lesson) {
+    const g = st().gram, d = g.done[T.lesson];
+    g.done[T.lesson] = { best: Math.max(T.right, d?.best || 0), last: Date.now() }; S.save();
+  }
+  gramPrep(); renderTop();
+}
+
+const gramEx = (en, vi) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div>${vi ? `<div class="vi">${esc(vi)}</div>` : ''}</div>`;
+function gramLesson(L) {
+  return `<div class="card big"><h2>${L.icon} ${esc(L.name)}</h2><div class="tip">💡 ${esc(L.idea)}</div></div>
+    <div class="card big"><h3>Công thức</h3><div class="forms">${L.forms.map(([k, f, e]) => `<div><small>${esc(k)}</small><b>${esc(f)}</b><span>${esc(e)}</span></div>`).join('')}</div></div>
+    <div class="card big"><h3>Ví dụ</h3>${L.ex.map(([en, vi]) => gramEx(en, vi)).join('')}</div>
+    <div class="card big"><h3>Người Việt hay sai</h3>${L.slips.map(([bad, good, why]) => `<div class="slip"><div>❌ <s>${esc(bad)}</s></div><div>✅ <b>${esc(good)}</b></div><p class="meta">${esc(why)}</p></div>`).join('')}</div>
+    ${dock(`<button class="btn primary big" data-act="gm-go">Luyện ${L.q.length} câu ›</button>`)}`;
+}
+
+function gramResult(T, q) {
+  const R = T.res, wrote = /type|fix|say/.test(q.kind) && !R.shown;
+  const mine = !wrote || R.ok ? '' : `<div class="q-label">Câu của bạn</div><div class="wtext">${R.marks?.length ? R.marks.map((w) => (w.bad ? `<mark class="err">${esc(w.text)}</mark>` : esc(w.text))).join(' ') : esc(typedText(q, T.text))}</div>`;
+  const title = R.ok ? '✅ Chính xác!' : R.shown ? '📖 Đáp án' : R.maybe ? '🔎 Khác từ so với bản mẫu, chưa chắc sai' : '❌ Chưa đúng';
+  return `<div class="card fb ${R.ok ? 'ok' : R.maybe || R.shown ? '' : 'bad'}"><div class="fb-title">${title}</div>${mine}
+    ${R.telex ? '<div class="why">⌨️ Câu có dấu tiếng Việt. Bấm 🌐 chuyển bàn phím sang English rồi gõ lại nhé.</div>' : ''}
+    ${R.far ? '<p class="meta">Câu khác bản mẫu khá nhiều, bạn so với câu bên dưới nhé.</p>' : ''}
+    ${R.diffs.length ? `<div class="q-label">Vì sao</div><ul class="errs">${R.diffs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${R.ok ? '' : `<div class="q-label">${/fix|say/.test(q.kind) ? 'Bản mẫu' : 'Câu đúng'}</div>`}<div class="example"><div class="en">${esc(R.best)} ${speakBtn(R.best)}</div>${ipaRuby(R.best)}${q.kind === 'say' ? '' : `<div class="vi">${esc(q.vi)}</div>`}</div>
+    <div class="tip">💡 ${esc(q.why)}</div></div>`;
+}
+
+const GRAM_ASK = { pick: 'Chọn từ đúng cho chỗ trống', type: 'Tự điền vào chỗ trống', order: 'Ghép các từ thành câu', fix: 'Câu này có lỗi. Viết lại cho đúng', say: 'Viết câu này bằng tiếng Anh' };
+function renderGram() {
+  const T = ctx;
+  if (!T.gm) { screen = 'grammar'; return renderGrammar(); }
+  const L = T.lesson && getLesson(T.lesson), title = L ? esc(L.name) : 'Ôn trộn ngữ pháp';
+  if (T.phase === 'learn') return `${backbar(title, 'grammar')}<main class="page">${gramLesson(L)}</main>`;
+  if (T.idx >= T.list.length) {
+    const pass = T.right >= T.total * GRAM_PASS, next = nextGram();
+    return `${backbar(title, 'grammar')}<main class="page center"><div class="card big center">
+      <div class="logo">${pass ? '🎉' : '💪'}</div><h2>Đúng ngay ${T.right}/${T.total} câu</h2><p class="meta">+${T.coins} 🪙</p>
+      <p class="note">${pass ? (L ? 'Qua bài! Vài hôm nữa vào Ôn trộn để nhớ lâu.' : 'Tốt lắm! Mai quay lại ôn một lượt nữa nhé.') : L ? 'Đọc lại phần bài học rồi luyện thêm lượt nữa nhé.' : 'Câu sai sẽ được hỏi lại trước ở lượt ôn sau.'}</p>
+      ${pass && L ? `${next ? `<button class="btn primary" data-gram="${next.id}">Bài tiếp: ${esc(next.name)} ›</button>` : ''}<button class="btn ${next ? '' : 'primary'}" data-act="gm-mix">🔀 Ôn trộn 10 câu</button>`
+        : L ? `<button class="btn primary" data-gram="${L.id}">Học lại bài này</button>` : '<button class="btn primary" data-act="gm-mix">🔀 Ôn lượt mới</button>'}
+      <button class="btn" data-go="grammar">Xem danh sách bài</button></div></main>`;
+  }
+  const q = getQ(T.list[T.idx]), R = T.res, again = T.idx >= T.total;
+  const blank = esc(q.text || '').replace(/___/g, '<span class="blank"></span>');
+  const card = `<div class="card q"><div class="q-label">${GRAM_ASK[q.kind]}</div>${q.kind === 'order' || q.kind === 'say' ? `<div class="q-word vi">${esc(q.vi)}</div>`
+    : `<div class="q-word vi">${q.kind === 'fix' ? esc(q.text) : blank}</div><div class="meta">${esc(q.vi)}</div>`}${q.kind === 'type' && !R ? `<span class="tag">${esc(q.hint)}</span>` : ''}</div>`;
+  let body = '';
+  if (q.kind === 'pick') body = `<div class="opts">${T.opts.map((o, i) => `<button class="opt ${R ? (o === q.answer ? 'ok' : o === T.text ? 'bad' : 'dim') : ''}" data-gopt="${i}" ${R ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
+  else if (q.kind === 'order') {
+    const built = T.chosen.map((i) => T.tiles[i]);
+    body = `<div class="slot">${built.length ? built.map((p) => `<span class="tile in sm">${esc(p)}</span>`).join('') : '<span class="ph">Chạm các từ bên dưới theo đúng thứ tự</span>'}</div>
+      ${R ? '' : `<div class="tiles">${T.tiles.map((p, i) => `<button class="tile sm ${T.chosen.includes(i) ? 'used' : ''}" data-tile="${i}" ${T.chosen.includes(i) ? 'disabled' : ''}>${esc(p)}</button>`).join('')}</div>
+      ${dock(`<div class="row gap"><button class="btn" data-act="gm-clear">Xóa</button><button class="btn primary" data-act="gm-check" ${built.length === T.tiles.length ? '' : 'disabled'}>Kiểm tra</button></div>`)}`}`;
+  } else if (!R) {
+    const attr = 'id="gmtext" lang="en-US" autocorrect="off" spellcheck="false" autocomplete="off"';
+    body = `${q.kind === 'type' ? `<input ${attr} class="code gminput" autocapitalize="none" aria-label="Từ cần điền" placeholder="Gõ từ cần điền">`
+      : `<textarea ${attr} class="code wbox" rows="3" autocapitalize="sentences" aria-label="Câu của bạn" placeholder="Gõ câu tiếng Anh">${q.kind === 'fix' ? esc(q.text) : ''}</textarea>`}
+      <button class="link-btn" data-act="gm-show">Chịu, xem đáp án</button>
+      ${dock('<button class="btn primary big" data-act="gm-check">Kiểm tra</button>')}`;
+  }
+  return `${backbar(title, 'grammar')}<main class="page">
+    <div class="progress"><i style="width:${(T.idx / T.list.length) * 100}%"></i></div>
+    <div class="count">${again ? `Làm lại câu sai · còn ${T.list.length - T.idx} câu` : `Câu ${T.idx + 1}/${T.total}`}${!L ? ` · ${esc(getLesson(q.id.split('.')[0]).name)}` : ''}</div>
+    ${card}${body}
+    ${R ? `${gramResult(T, q)}${dock(R.maybe ? '<div class="row gap"><button class="btn" data-act="gm-next">Chưa đúng ý</button><button class="btn primary" data-act="gm-mine">Vẫn đúng ý ›</button></div>' : '<button class="btn primary big" data-act="gm-next">Tiếp ›</button>')}` : ''}
+  </main>`;
+}
+
 // ================= Đầu tư =================
 function allBiz() { return Object.values(BUSINESSES).flat(); }
 function dailyIncome() { const b = st().biz || {}; return allBiz().filter((x) => b[x.id]).reduce((a, x) => a + x.income, 0); }
@@ -1773,7 +1904,7 @@ function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { translate: renderTranslate, trans: renderTrans, speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { grammar: renderGrammar, gram: renderGram, translate: renderTranslate, trans: renderTrans, speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -1878,6 +2009,8 @@ document.addEventListener('click', (e) => {
   if (d.reading) { stopSpeak(); screen = 'reading'; ctx = { id: d.reading, show: {}, qi: null, right: 0 }; sheet = null; renderTop(); return; }
   if (d.trdir) { st().transDir = d.trdir; S.save(); render(); return; }
   if (d.trlevel) { startTrans(+d.trlevel, d.trpass); return; }
+  if (d.gram) { startGram(d.gram); return; }
+  if (d.gopt != null) { if (!ctx.res) gramAnswer(ctx.opts[+d.gopt]); return; }
   if (d.word) { sheet = { id: d.word }; render(); speak(WORDS[d.word.slice(2)].word); return; }
   if (d.readans != null) {
     if (ctx.answered != null) return;
@@ -1974,6 +2107,17 @@ document.addEventListener('click', (e) => {
     case 'tr-mine': transPass(); transStep(); return;
     case 'tr-next': transStep(); return;
     case 'tr-retry': openTrans({ ...ctx, list: ctx.list.filter((_, i) => !ctx.ok[i]) }); return;
+    case 'gm-go': ctx.phase = 'quiz'; gramPrep(); renderTop(); return;
+    case 'gm-mix': startGram(null); return;
+    case 'gm-clear': ctx.chosen = []; render(); return;
+    case 'gm-check': {
+      const kind = getQ(ctx.list[ctx.idx]).kind, text = kind === 'order' ? ctx.chosen.map((i) => ctx.tiles[i]).join(' ') : document.getElementById('gmtext').value.trim();
+      if (!text || (/fix|say/.test(kind) && text.split(/\s+/).length < 2)) { toast(kind === 'type' ? 'Điền vào chỗ trống trước nhé' : 'Viết cả câu rồi hãy chấm nhé'); return; }
+      document.activeElement?.blur(); gramAnswer(text); return;
+    }
+    case 'gm-show': gramAnswer(null); return;
+    case 'gm-mine': gramScore(true); gramNext(); return;
+    case 'gm-next': gramNext(); return;
     case 'rd-ask': readQuestion(0); return;
     case 'rd-next': readQuestion(ctx.qi + 1); return;
     case 'rd-peek': ctx.peek = true; render(); return;

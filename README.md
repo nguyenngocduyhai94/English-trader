@@ -9,6 +9,7 @@ Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài 
 - Tập nói: nói câu có từ đã học, app so với chữ máy nghe được (bộ nhận giọng của trình duyệt, hoặc micro trên bàn phím iPhone).
 - Tập đọc: bài ngắn chỉ dùng từ đã học, câu hỏi đọc hiểu, đọc to từng câu.
 - Tập dịch: câu và đoạn văn theo 5 level, dịch Việt → Anh và Anh → Việt, chỉ chỗ khác bản mẫu kèm giải thích (không dùng AI).
+- Ngữ pháp: 20 bài ngắn từ cơ bản lên, mỗi bài 9 câu luyện, sai thì giải thích vì sao bằng tiếng Việt; có ôn trộn.
 - Mini game: ghép mảnh, đoán nghĩa nhanh, nghe chọn từ, lật thẻ.
 
 ## Cấu trúc
@@ -20,7 +21,9 @@ Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài 
 - `js/readings.js` — bài tập đọc, tự mở theo từ đã học.
 - `js/translations.js` — câu và đoạn văn tập dịch, mỗi câu kèm mọi cách dịch được chấp nhận.
 - `js/translate.js` — chấm bản dịch và giải thích chỗ khác nhau.
-- `tools/make-ipa.mjs` — bổ sung IPA vào `js/ipa.js` khi thêm câu mẫu, bài đọc hoặc bài dịch mới.
+- `js/grammar.js` — bài học và câu luyện ngữ pháp.
+- `js/grammar-logic.js` — chấm câu ngữ pháp, chọn câu ôn trộn.
+- `tools/make-ipa.mjs` — bổ sung IPA vào `js/ipa.js` khi thêm câu mẫu, bài đọc, bài dịch hoặc bài ngữ pháp mới.
 - `js/app.js` — giao diện.
 - `sw.js` — chạy offline. Tăng `VERSION` mỗi lần cập nhật.
 
