@@ -4,8 +4,10 @@
 // Từ đã có trong js/ipa.js thì giữ nguyên. --check: chỉ so cách chuyển với các từ đã có.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { WORDS } from '../js/data.js';
+import { WORDS, ITEM_TOPIC } from '../js/data.js';
 import { READINGS } from '../js/readings.js';
+import { SIGHTS, DISHES } from '../js/travel.js';
+import { BUSINESSES, SOUVENIRS } from '../js/shop.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems } from '../js/translate.js';
 import { LESSONS, lessonQs, answerOf } from '../js/grammar-logic.js';
@@ -18,11 +20,20 @@ const C = { B: 'b', CH: 'tʃ', D: 'd', DH: 'ð', F: 'f', G: 'ɡ', HH: 'h', JH: '
 const FIX = { read: 'riːd', arrives: 'əˈraɪvz', restaurant: 'ˈrestərɑːnt', history: 'ˈhɪstɚri', thirty: 'ˈθɝːti', thirteen: 'ˌθɝːˈtiːn', houses: 'ˈhaʊzəz', hers: 'hɝːz', accept: 'əkˈsept',
   overhead: 'ˌoʊvɚˈhed', electronic: 'ɪˌlekˈtrɑːnɪk', imports: 'ɪmˈpɔːrts', included: 'ɪnˈkluːdɪd', investors: 'ɪnˈvestɚz', coworkers: 'ˈkoʊˌwɝːkɚz', vietnam: 'ˌviːetˈnɑːm', "lan's": '',
   include: 'ɪnˈkluːd', increase: 'ɪnˈkriːs', enjoy: 'ɪnˈdʒɔɪ', yours: 'jʊrz', received: 'rɪˈsiːvd', close: 'kloʊz', use: 'juːz', fastest: 'ˈfæstɪst', cheapest: 'ˈtʃiːpɪst', deposit: 'dɪˈpɑːzɪt',
-  wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi' };
+  wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi',
+  // Từ theo chủ đề IELTS, đối chiếu Cambridge (giọng Mỹ)
+  adventure: 'ədˈventʃɚ', employ: 'ɪmˈplɔɪ', employer: 'ɪmˈplɔɪɚ', career: 'kəˈrɪr', finance: 'ˈfaɪnæns', reduce: 'rɪˈduːs', reduction: 'rɪˈdʌkʃən', deforestation: 'diːˌfɔːrəˈsteɪʃən',
+  graduate: 'ˈɡrædʒueɪt', curriculum: 'kəˈrɪkjələm', encourage: 'ɪnˈkɝːɪdʒ', encourages: 'ɪnˈkɝːɪdʒɪz', research: 'ˈriːsɝːtʃ', tuition: 'tuːˈɪʃən', prevention: 'prɪˈvenʃən', prediction: 'prɪˈdɪkʃən',
+  prescribe: 'prɪˈskraɪb', prescription: 'prɪˈskrɪpʃən', automobile: 'ˈɑːtəmoʊbiːl', access: 'ˈækses', process: 'ˈprɑːses', upgrade: 'ʌpˈɡreɪd', replace: 'rɪˈpleɪs', infrastructure: 'ˈɪnfrəˌstrʌktʃɚ',
+  vehicle: 'ˈviːəkəl', vehicles: 'ˈviːəkəlz', overcrowded: 'ˌoʊvɚˈkraʊdɪd', gradually: 'ˈɡrædʒuəli', estimate: 'ˈestəmeɪt', underestimate: 'ˌʌndɚˈestəmeɪt', fluctuate: 'ˈflʌktʃueɪt', survey: 'ˈsɝːveɪ', significant: 'sɪɡˈnɪfɪkənt',
+  live: 'lɪv', lead: 'liːd', subject: 'ˈsʌbdʒekt', essay: 'ˈeseɪ', uses: 'ˈjuːzɪz', employs: 'ɪmˈplɔɪz', prescribed: 'prɪˈskraɪbd', recovered: 'rɪˈkʌvɚd', engineering: 'ˌendʒɪˈnɪrɪŋ', library: 'ˈlaɪbreri', correct: 'kəˈrekt',
+  facility: 'fəˈsɪləti', tourism: 'ˈtʊrɪzəm', erupts: 'ɪˈrʌpts', electronics: 'ɪˌlekˈtrɑːnɪks', potato: 'pəˈteɪtoʊ', robots: 'ˈroʊbɑːts', metro: 'ˈmetroʊ', sometimes: 'ˈsʌmtaɪmz', addresses: 'əˈdresɪz',
+  korean: 'kəˈriːən', koreans: 'kəˈriːənz', taipei: 'ˌtaɪˈpeɪ', taiwan: 'ˌtaɪˈwɑːn', moher: 'ˈmʌhɚ', sarong: 'səˈrɑːŋ', claddagh: '', hangul: '', petronas: '', sari: '', tuk: '', kells: '' };
 const NAMES = new Set(['mai', 'nam', 'lan', 'huy', 'hoa', 'minh', 'linh', 'phong', 'tuan', 'vy', 'thao', 'duc', 'khoa', 'quynh', 'bao', 'hai']); // tên người Việt: không ghi IPA tiếng Anh
 const ONSET = /^(?:[PBTDKGFVSZMNLRWYH]|HH|CH|JH|SH|TH|DH|ZH|[PBKGF] [LR]|[TD] R|TH R|SH R|[TDKG] W|S [PTKMNLW]|S [PTK] R|S P L|S K W|(?:[PBKFVMHG]|HH|S K) Y)$/;
 export function toIpa(arpa) {
-  const ph = arpa.split(' '), out = [], isV = (p) => /\d$/.test(p);
+  // CMU ghi in-/im- đầu từ có trọng âm phụ (IH2) ngay trước trọng âm chính, từ điển thường không ghi
+  const ph = arpa.replace(/^IH2 ([NM])(?= [A-Z ]*[A-Z]1)/, 'IH0 $1').split(' '), out = [], isV = (p) => /\d$/.test(p);
   const vowels = ph.filter(isV).length;
   let start = 0; // vị trí phụ âm đầu của âm tiết hiện tại
   ph.forEach((p, i) => {
@@ -49,9 +60,12 @@ if (process.argv.includes('--check')) {
   const bad = Object.keys(IPA).filter((w) => dictionary[w] && toIpa(dictionary[w]) !== IPA[w]);
   console.log(`khác ${bad.length}/${Object.keys(IPA).length}`, bad.slice(0, 40).map((w) => `${w} ${IPA[w]} ${toIpa(dictionary[w])}`));
 } else {
-  const texts = [...Object.values(WORDS).map((w) => w.ex[0]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])]), ...LEVELS.flatMap(levelItems).map((x) => x.en),
+  const shop = [...Object.values(BUSINESSES).flat().flatMap((b) => [b.en, b.say[0]]), ...Object.values(SOUVENIRS).flat().flatMap((g) => [g.title, ...g.story.map((x) => x[0]), g.q[0], ...g.q[1]])];
+  const trip = [...Object.values(SIGHTS).flat().map((x) => x.say[0]), ...Object.values(DISHES).flat().flatMap((d) => [d.desc[0], d.ask[0]])];
+  const texts = [...shop, ...trip, ...Object.values(WORDS).flatMap((w) => [w.word, w.ex[0]]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])]), ...LEVELS.flatMap(levelItems).map((x) => x.en),
     ...LESSONS.flatMap((L) => [...L.ex.map((x) => x[0]), ...L.slips.map((x) => x[1]), ...lessonQs(L).map(answerOf)])];
-  const vocab = new Set(Object.keys(WORDS));
+  // Từ của js/ielts-words.js lấy IPA từ chính js/ipa.js nên vẫn phải sinh
+  const vocab = new Set(Object.keys(WORDS).filter((w) => !ITEM_TOPIC[`w:${w}`]));
   const words = [...new Set(texts.join(' ').toLowerCase().replace(/’/g, "'").split(/[^a-z'ō-]+/).flatMap((w) => w.split('-')).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean))];
   const add = {}, miss = [];
   for (const w of words) { if (IPA[w] || vocab.has(w) || NAMES.has(w)) continue; if (w in FIX) { if (FIX[w]) add[w] = `/${FIX[w]}/`; } else if (dictionary[w]) add[w] = toIpa(dictionary[w]); else miss.push(w); }
