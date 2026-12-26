@@ -131,6 +131,15 @@ button:disabled { opacity: .45; cursor: default; }
 .example .vi { color: var(--sub); font-size: 15px; }
 .tip { background: #f8fafc; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
 .tip.warn { background: var(--amber-l); border-color: #fde68a; }
+.why { background: #f8fafc; border-left: 3px solid var(--green-t); border-radius: 0 10px 10px 0; padding: 10px 12px; }
+.why small { display: block; font-size: 12px; color: var(--sub-d); font-weight: 700; } .why p { margin: 2px 0 0; font-size: 15px; line-height: 1.5; }
+.fb .why { background: #fff; margin-top: 8px; }
+.senses { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.senses li { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.sense-m { display: flex; align-items: center; gap: 8px; color: #14532d; font-size: 17px; }
+.sense-m i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--green-l); font-style: normal; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.sense-ex { margin-top: 6px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sense-ex div span { display: block; color: var(--sub-d); } .sense-ex .spk.slow { display: none; }
 .src { font-size: 13px; }
 
 /* ---------- Câu hỏi ---------- */
@@ -227,7 +236,7 @@ ol.meta { padding-left: 20px; }
 .phrases { display: grid; gap: 12px; margin-top: 8px; }
 @media (hover: hover) { .dish:hover { transform: translateY(-2px); box-shadow: var(--sh-m); } }
 
-.tile.sm { min-width: 0; min-height: 46px; padding: 6px 12px; font-size: 16px; }
+.tile.sm { min-width: 44px; min-height: 46px; padding: 6px 12px; font-size: 16px; }
 .q-word.en-s { font-size: 18px; font-weight: 600; font-style: italic; }
 .card.q .photo { max-width: 100%; margin-bottom: 4px; }
 
@@ -288,3 +297,14 @@ h3.sec { margin: 16px 4px 8px; font-size: 16px; }
 .game .bar { display: block; height: 6px; margin-top: 8px; }
 .passage { margin: 8px 0; font-size: 17px; line-height: 1.7; color: var(--sub-d); }
 mark.cur { background: var(--green-l); color: var(--text); font-weight: 600; border-radius: 4px; padding: 2px 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* Ngữ pháp */
+.forms { display: grid; }
+.forms > div { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.forms > div:first-child { border-top: 0; padding-top: 0; }
+.forms small { font-size: 13px; } .forms span { color: var(--green-t); }
+.slip + .slip { border-top: 1px solid var(--line); padding-top: 12px; }
+.slip s { color: var(--sub-d); } .slip p { margin-top: 4px; }
+.blank { display: inline-block; width: 64px; height: 1em; border-bottom: 3px solid var(--green); margin: 0 4px; vertical-align: -2px; }
+input.gminput { width: 100%; min-height: 56px; font: inherit; font-size: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--text); }
+input.gminput:focus { outline: 2px solid var(--green); border-color: var(--green); }

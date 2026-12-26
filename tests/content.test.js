@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, soundTips, readingWords } from '../js/logic.js';
 import { AFFIXES, ROOTS, WORDS, CURRICULUM, ITEM_CITY } from '../js/data.js';
 import { READINGS } from '../js/readings.js';
+import { SENSES, WHY, MEMO_TIPS } from '../js/explain.js';
+
+// Từ có chỗ nối đặc biệt, đã xem tay
+const KNOWN_JOIN = new Set([]);
 
 const card = (id) => ({ id, vi: { a: AFFIXES, r: ROOTS, w: WORDS }[id[0]][id.slice(2)].meaning });
 
@@ -89,4 +93,33 @@ test('mẹo phát âm theo đúng âm có trong từ', () => {
   assert.ok(soundTips('/ˈtʃeɪndʒ/').some((t) => t.includes('/tʃ/')));
   assert.ok(!soundTips('/ˈtʃiːp/').some((t) => t.includes('/ʃ/')));
   assert.deepEqual(soundTips(''), []);
+});
+
+test('mỗi từ ghép đều có lời giải thích vì sao ra nghĩa thật; không có lời giải thích thừa', () => {
+  for (const [id, w] of Object.entries(WORDS)) if (!w.memorize) assert.ok(w.why && w.why.length > 25, `${id} thiếu WHY`);
+  for (const id of Object.keys(WHY)) assert.ok(WORDS[id] && !WORDS[id].memorize, id);
+  for (const id of Object.keys(MEMO_TIPS)) assert.ok(WORDS[id] && WORDS[id].memorize, id);
+});
+
+test('mỗi tiền tố/hậu tố đều có đủ nghĩa kèm ví dụ; in-/im- có cả "vào trong" lẫn "không"', () => {
+  assert.deepEqual(Object.keys(SENSES).sort(), Object.keys(AFFIXES).sort());
+  for (const [id, a] of Object.entries(AFFIXES)) for (const s of a.senses) {
+    assert.ok(s.m && s.ex.length, id);
+    for (const [en, vi] of s.ex) {
+      assert.ok(vi, `${id} ${en}`);
+      const w = WORDS[en]; if (!w || w.memorize) continue; // ví dụ là từ trong bài thì phải thật sự chứa mảnh này
+      const forms = [...a.form.split(' / '), ...(id === '-able' ? ['-ible'] : [])];
+      assert.ok(w.parts.some(([f]) => forms.includes(f)), `${en} không có mảnh ${a.form}`);
+    }
+  }
+  assert.deepEqual(AFFIXES['im-'].senses.map((s) => s.m), ['vào trong', 'không']);
+});
+
+test('các mảnh ghép lại đúng thành từ (cho phép bỏ/đổi âm e, y ở chỗ nối)', () => {
+  for (const w of Object.values(WORDS)) {
+    if (w.memorize) continue;
+    const parts = w.parts.map(([f]) => f.replace(/-/g, ''));
+    const joined = parts.join(''), loose = (x) => x.replace(/[ey]/g, '');
+    assert.ok(joined === w.word || loose(joined) === loose(w.word) || KNOWN_JOIN.has(w.word), `${w.word} ≠ ${parts.join('+')}`);
+  }
 });

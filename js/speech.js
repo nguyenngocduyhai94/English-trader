@@ -43,48 +43,92 @@ export function speak(text, slow = false, onEnd = null) {
 
 // ---------- Nghe người học nói ----------
 // Dùng bộ nhận giọng nói có sẵn của trình duyệt (iPhone: của Apple), miễn phí, chỉ trả về chữ.
-// Trong app mở từ màn hình chính iPhone, Apple có thể không cho dùng (WebKit bug 225298), và có bản iOS
-// "đang nghe" mà không trả về gì (bug 321436), nên mọi trường hợp im lặng đều phải có hẹn giờ và báo về onFail.
+// Trong app mở từ màn hình chính iPhone, Apple có thể không cho dùng (WebKit bug 225298).
+//
+// iOS 27 có lỗi (WebKit bug 321436): chỉ lần nghe đầu tiên chạy, các lần sau micro mở mà không nghe được gì.
+// Cách tránh được nhiều người xác nhận: đọc một câu ngắn bằng giọng máy ngay trước khi nghe, và KHÔNG BAO GIỜ
+// ngắt phiên nghe bằng stop() / abort(), để nó tự kết thúc. Vì vậy trên iPhone:
+// - có kết quả thì chấm luôn, còn phiên nghe cứ để chạy nốt ở nền (lingering);
+// - từ lần thứ hai, chờ phiên cũ kết thúc, đọc "Your turn." rồi mới nghe.
+// Mọi trường hợp im lặng đều có hẹn giờ và báo về onFail.
 const Rec = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-let live = null; // phiên đang nghe
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let live = null;        // phiên đang nghe
+let lingering = null;   // phiên cũ chưa tự kết thúc (chỉ iPhone)
+let used = false;       // đã nghe lần nào từ lúc mở app chưa
 export function canListen() { return !!Rec; }
 
 const START_MS = 8000;   // chờ mở micro (tính cả lúc hỏi quyền)
 const SILENT_MS = 10000; // mở được mà không nghe ra chữ nào
 const PAUSE_MS = 2500;   // đã có chữ, ngừng nói chừng này thì chốt
+const LAST_WORDS_MS = 2000; // bấm "nói xong" khi chưa có chữ: chờ thêm chút cho máy trả về
+const LINGER_MS = 5000;  // chờ phiên cũ tự kết thúc, quá thì đành ngắt
+const CUE_MS = 3000;     // máy không báo đọc xong thì vẫn nghe
+const AFTER_CUE_MS = 400;
 
-// onText(chữ đang nghe), onDone([các phương án]), onFail('unavailable' | 'denied' | 'silent' | 'network')
-export function listen({ onText, onDone, onFail }) {
+const cut = (rec) => { try { rec.abort(); } catch { /* đã dừng */ } };
+
+// onStart(): micro đã mở, nói được rồi. onText(chữ đang nghe), onDone([các phương án]),
+// onFail('unavailable' | 'denied' | 'silent' | 'network')
+export function listen({ onStart, onText, onDone, onFail }) {
   stopListen(); stopSpeak();
-  let rec, timer2, alts = [], over = false;
+  let rec = null, ended = false, timer2, alts = [], over = false;
   const wait = (ms, fn) => { clearTimeout(timer2); timer2 = setTimeout(fn, ms); };
   const finish = (fn) => {
     if (over) return;
     over = true; clearTimeout(timer2); live = null;
-    try { rec.abort(); } catch { /* đã dừng */ }
+    if (rec && !ended) { if (IOS) lingering = rec; else cut(rec); }
     fn();
   };
   const settle = () => finish(() => (alts.some(Boolean) ? onDone(alts) : onFail('silent')));
-  try { rec = new Rec(); } catch { onFail('unavailable'); return; }
-  rec.lang = 'en-US'; rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 3;
-  rec.onstart = () => wait(SILENT_MS, settle);
-  rec.onresult = (e) => {
-    const rs = [...e.results];
-    const best = rs.map((r) => r[0].transcript.trim()).join(' ').trim();
-    const last = rs.at(-1), head = rs.slice(0, -1).map((r) => r[0].transcript.trim()).join(' ');
-    alts = [...last].map((a) => `${head} ${a.transcript.trim()}`.trim());
-    onText(best);
-    wait(PAUSE_MS, settle); // Safari có lúc không báo kết thúc
+  live = {
+    done: () => (alts.some(Boolean) ? settle() : wait(LAST_WORDS_MS, settle)),
+    cancel: () => finish(() => {}),
   };
-  rec.onerror = (e) => {
-    if (e.error === 'no-speech') return settle();
-    if (alts.some(Boolean)) return settle();
-    return finish(() => onFail(e.error === 'not-allowed' ? 'denied' : e.error === 'network' ? 'network' : 'unavailable'));
+
+  const start = () => {
+    if (over) return;
+    try { rec = new Rec(); } catch { finish(() => onFail('unavailable')); return; }
+    const me = rec;
+    rec.lang = 'en-US'; rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 3;
+    rec.onstart = () => { if (over) return; onStart(); wait(SILENT_MS, settle); };
+    rec.onresult = (e) => {
+      if (over) return;
+      const rs = [...e.results];
+      const best = rs.map((r) => r[0].transcript.trim()).join(' ').trim();
+      const last = rs.at(-1), head = rs.slice(0, -1).map((r) => r[0].transcript.trim()).join(' ');
+      alts = [...last].map((a) => `${head} ${a.transcript.trim()}`.trim());
+      onText(best);
+      wait(PAUSE_MS, settle); // Safari có lúc không báo kết thúc
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'no-speech' || alts.some(Boolean)) return settle();
+      return finish(() => onFail(e.error === 'not-allowed' ? 'denied' : e.error === 'network' ? 'network' : 'unavailable'));
+    };
+    rec.onend = () => { ended = true; if (lingering === me) lingering = null; settle(); };
+    wait(START_MS, () => finish(() => onFail('unavailable')));
+    used = true;
+    try { rec.start(); } catch { ended = true; finish(() => onFail('unavailable')); }
   };
-  rec.onend = settle;
-  live = { settle, cancel: () => finish(() => {}) };
-  wait(START_MS, () => finish(() => onFail('unavailable')));
-  try { rec.start(); } catch { finish(() => onFail('unavailable')); }
+
+  // Lần đầu: mở micro ngay trong cú chạm để iPhone hỏi quyền được
+  if (!IOS || !used) { start(); return; }
+  const cue = () => {
+    if (over) return;
+    if (!canSpeak()) { start(); return; }
+    let went = false;
+    const next = () => { if (went) return; went = true; clearTimeout(backup); setTimeout(start, AFTER_CUE_MS); };
+    const backup = setTimeout(next, CUE_MS);
+    speak('Your turn.', false, next);
+  };
+  const since = Date.now();
+  const whenFree = () => {
+    if (over) return;
+    if (lingering && Date.now() - since < LINGER_MS) { setTimeout(whenFree, 100); return; }
+    if (lingering) { cut(lingering); lingering = null; }
+    cue();
+  };
+  whenFree();
 }
-export function finishListen() { if (live) live.settle(); } // người học bấm "nói xong"
-export function stopListen() { if (live) live.cancel(); }    // rời màn hình: bỏ, không chấm
+export function finishListen() { if (live) live.done(); }  // người học bấm "nói xong"
+export function stopListen() { if (live) live.cancel(); }  // rời màn hình: bỏ, không chấm

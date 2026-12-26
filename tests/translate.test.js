@@ -23,6 +23,8 @@ test('nội dung: 5 level, không trùng mã, mọi cách dịch đã soạn đ�
       assert.equal(gradeEn(x, v.toLowerCase().replace(/[.,?!]/g, '')).status, 'match', v);
     }
     const g = gradeVi(x, x.vi); assert.equal(g.status, 'match', `${x.vi} ${JSON.stringify(g)}`);
+    const bare = x.vi.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D'); // gõ không dấu
+    assert.equal(gradeVi(x, bare).status, 'match', bare);
     const words = x.en.toLowerCase().split(/[^a-z']+/);
     for (const k of x.keys) for (const w of k.en.toLowerCase().split(' ')) assert.ok(words.includes(w) || (w === 'not' && words.includes('cannot')), `${x.id}: "${k.en}" không có trong "${x.en}"`);
   }

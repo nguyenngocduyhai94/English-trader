@@ -34,6 +34,8 @@ export function freshState(name) {
     readings: {},           // bài tập đọc đã xong: id -> số câu trả lời đúng cao nhất
     trans: {},              // tập dịch: "ve:id câu" hoặc "ev:id câu" -> { ok, last, paid, text: bản dịch gần nhất }
     transDir: 've',         // chiều đang tập: ve = Việt → Anh, ev = Anh → Việt
+    micFix: true,
+    gram: { done: {}, q: {} }, // ngữ pháp: done[bài] = { best, last }; q['bài.số'] = { ok: lần gần nhất đúng?, last, paid }
     kbMic: false,           // micro trong app không chạy, nói qua bàn phím iPhone
     noHaggle: null,         // món đã mặc cả hụt trong phiên chợ này: { session, keys }
     srsFixed: true,
@@ -58,6 +60,9 @@ function migrate() {
   state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {}; state.writings = state.writings || [];
   state.speak = state.speak || {}; state.readings = state.readings || {};
   state.trans = state.trans || {}; state.transDir = state.transDir || 've';
+  // Bản 1.8, 1.9: lỗi iOS 27 làm app tưởng micro hỏng rồi khóa luôn sang bàn phím. Cho thử lại micro.
+  if (!state.micFix) { state.kbMic = false; state.micFix = true; }
+  state.gram = state.gram || { done: {}, q: {} };
   recoverLostItems();
   if (!state.srsFixed) { clampTravelBoxes(); state.srsFixed = true; }
 }

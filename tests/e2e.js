@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { CURRICULUM, WORDS } from '../js/data.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems, passageItems } from '../js/translate.js';
+import { getLesson, lessonQs, answerOf } from '../js/grammar-logic.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', svg: 'image/svg+xml' };
@@ -261,6 +262,35 @@ await step('tập nói: rời màn hình lúc đang nghe thì không chấm nữ
   await p.waitForTimeout(200); assert.ok(await p.locator('.mission').count()); assert.deepEqual((await saved(p)).speak, {});
 });
 
+// iPhone chạy iOS 27 (WebKit bug 321436): lần nghe thứ hai trở đi chỉ nghe được nếu giọng máy vừa đọc xong
+// và chưa phiên nào bị ngắt bằng stop() / abort(). Có lúc phiên nghe không tự báo kết thúc ngay.
+await step('tập nói trên iOS 27: nói nhiều lần liên tiếp micro vẫn nghe được', async () => {
+  const p = await open(old({ kbMic: true }), { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1' });
+  await p.addInitScript(() => {
+    let n = 0, spoke = 0, broken = false, active = 0; window.mic = { deaf: 0, cut: 0, overlap: 0 };
+    Object.defineProperty(window, 'speechSynthesis', { value: { speaking: false, pending: false, getVoices: () => [], cancel() {}, speak(u) { setTimeout(() => { spoke = Date.now(); if (u.onend) u.onend(); }, 50); } } });
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      start() {
+        n++; if (active) window.mic.overlap++; active++;
+        const deaf = n > 1 && (broken || Date.now() - spoke > 1000);
+        setTimeout(() => { this.onstart(); if (deaf) { window.mic.deaf++; return; }
+          this.onresult({ results: [Object.assign([{ transcript: window.say }], { isFinal: false })] });
+          setTimeout(() => { active--; this.onend(); }, 3200); }, 20); // lâu hơn lúc app chốt câu
+      }
+      stop() { broken = true; window.mic.cut++; } abort() { broken = true; window.mic.cut++; }
+    };
+  });
+  await p.reload(); await go(p, 'speak'); assert.equal((await saved(p)).kbMic, false); // bản cũ khóa nhầm sang bàn phím
+  for (let i = 0; i < 4; i++) {
+    const w = byWord(await p.locator('.card.q .meta').first().innerText());
+    await p.evaluate((t) => { window.say = t; }, w.ex[0]); await p.locator('[data-act=sp-listen]').click();
+    await p.locator('#sphead', { hasText: 'Nói đi' }).waitFor();
+    if (i % 2) await p.locator('[data-act=sp-stop]').click(); // xen kẽ: tự chốt / bấm "nói xong"
+    await p.locator('.fb.ok').waitFor(); await p.locator('[data-act=sp-next]').click();
+  }
+  assert.deepEqual(await p.evaluate(() => window.mic), { deaf: 0, cut: 0, overlap: 0 });
+});
+
 await step('tập đọc: khóa bài có từ chưa học, trả lời đúng được thưởng một lần, đọc to cả bài', async () => {
   const p = await open(old()); await fakeMic(p); await p.reload(); await go(p, 'library'); await shot(p, 'library');
   assert.equal(await p.locator('.game.locked').count(), 15);
@@ -325,6 +355,20 @@ await step('tập dịch: đoạn Anh → Việt, bỏ dở rồi làm tiếp, t
   assert.ok((await p.locator('main').innerText()).includes(`Bạn: ${items[0].vi}`)); assert.equal((await saved(p)).coins, 1012);
 });
 
+await step('tập nói: đang nghe thì không phát câu mẫu (micro sẽ thu giọng máy)', async () => {
+  const p = await open(old()); await fakeMic(p); await p.addInitScript(() => { window.said = []; SpeechSynthesis.prototype.speak = (u) => { window.said.push(u.text); }; });
+  await p.reload(); await go(p, 'speak'); const said = () => p.evaluate(() => window.said.length);
+  await p.locator('.listen-big [data-say]').click(); assert.equal(await said(), 1);
+  await p.evaluate(() => { window.say = { hang: true }; }); await p.locator('[data-act=sp-listen]').click();
+  await p.locator('.listen-big [data-say]').click(); assert.equal(await said(), 1);
+});
+await step('tập dịch: câu lệch quá xa thì gợi ý dịch lại trước', async () => {
+  for (const [dir, text] of [['ve', 'My cat go school yesterday and very happy'], ['ev', 'tôi không biết']]) {
+    const p = await open(old({ transDir: dir })); await lt(p, [], []);
+    await go(p, 'translate'); await p.locator('[data-trlevel="1"]').click(); await p.fill('#trtext', text); await p.locator('[data-act=tr-check]').click();
+    await p.locator('.fb').waitFor(); assert.match(await p.locator('.dock .primary').innerText(), /Dịch lại/, dir);
+  }
+});
 await step('tập dịch: mất mạng vẫn chấm được; LanguageTool trả lời trễ không lẫn sang câu sau', async () => {
   const p = await open(old()); await p.context().route('**/v2/check', async (r) => { await new Promise((z) => setTimeout(z, 400)); await r.abort(); });
   await go(p, 'translate'); await p.locator('[data-trlevel="1"]').click();
@@ -332,6 +376,44 @@ await step('tập dịch: mất mạng vẫn chấm được; LanguageTool trả
   await p.fill('#trtext', 'Where is'); await p.waitForTimeout(600); assert.equal(await p.inputValue('#trtext'), 'Where is');
   await p.context().setOffline(true); await p.locator('[data-act=tr-check]').click(); await p.locator('.fb.bad').waitFor();
   assert.ok(!(await p.locator('main').innerText()).includes('Đang nhờ'));
+});
+
+await step('giải thích: thẻ in-/im- có đủ hai nghĩa; từ ghép có phần vì sao ở bài học, ôn tập, ghép mảnh', async () => {
+  const at = CURRICULUM.indexOf('a:im-');
+  const mk = (n) => old({ cursor: n, items: Object.fromEntries(CURRICULUM.slice(0, n).map((id) => [id, { box: 2, due: Date.now() - 1000, right: 2, wrong: 0, added: Date.now() - 5 * DAY }])) });
+  const p = await open(mk(at)); await go(p, 'lesson');
+  assert.deepEqual(await p.locator('.sense-m b').allInnerTexts(), ['vào trong', 'không']);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await card(p); await card(p); // im-, port
+  await p.locator('[data-guess]').first().click(); await p.locator('[data-act=reveal]').click();
+  assert.match(await p.locator('.why').innerText(), /nhập khẩu/);
+  const g = await open(mk(at)); await go(g, 'games'); await g.locator('[data-game=build]').click();
+  await g.locator('[data-tile]').first().click(); await g.locator('[data-act=build-check]').click();
+  assert.ok(await g.locator('.fb .why').isVisible());
+});
+
+await step('ngữ pháp: học bài, sai được giải thích và hỏi lại, thưởng một lần, qua bài', async () => {
+  const p = await open(old()); await shot(p, 'home');
+  await go(p, 'grammar'); await shot(p, 'grammar'); assert.equal(await p.locator('[data-act=gm-mix]').count(), 0);
+  await p.locator('.btn[data-gram=be]').click(); await shot(p, 'gram-lesson'); await p.locator('[data-act=gm-go]').click();
+  const qs = lessonQs(getLesson('be'));
+  const answer = async (q, given) => {
+    if (q.kind === 'pick') return p.locator('.opt', { hasText: new RegExp(`^${given ?? q.answer}$`) }).click();
+    if (q.kind === 'order') for (const w of q.text.split(' ')) await p.locator('.tile:not(.used):not(.in)', { hasText: new RegExp(`^${w.replace('?', '\\?')}$`) }).first().click();
+    else await p.fill('#gmtext', given ?? (q.kind === 'type' ? q.answers[0] : answerOf(q)));
+    return p.locator('[data-act=gm-check]').click();
+  };
+  const next = () => p.locator('[data-act=gm-next]').click();
+  await answer(qs[0], 'are'); await p.locator('.fb.bad', { hasText: 'chỉ là một phòng' }).waitFor(); await shot(p, 'gram-pick'); await next();
+  for (const q of qs.slice(1, 7)) { if (q.kind === 'order' || q.id === 'be.4') await shot(p, `gram-${q.kind}`); await answer(q); await p.locator('.fb.ok').waitFor(); await next(); }
+  assert.equal(await p.inputValue('#gmtext'), qs[7].text); await answer(qs[7], qs[7].text); await p.locator('.fb.bad', { hasText: 'Thiếu "is"' }).waitFor(); await shot(p, 'gram-fix'); await next();
+  await answer(qs[8], 'This hotel is not pricey'); await shot(p, 'gram-maybe'); await p.locator('[data-act=gm-mine]').click();
+  assert.match(await p.locator('.count').innerText(), /Làm lại câu sai · còn 2/);
+  await answer(qs[0]); await next(); await answer(qs[7]); await next();
+  await p.locator('h2', { hasText: 'Đúng ngay 7/9' }).waitFor(); await shot(p, 'gram-end');
+  const s = await saved(p); assert.equal(s.coins, 1021); assert.equal(s.gram.done.be.best, 7);
+  await p.reload(); await go(p, 'grammar'); assert.match(await p.locator('.btn.primary[data-gram]').getAttribute('data-gram'), /pres/);
+  await p.locator('[data-act=gm-mix]').click(); assert.match(await p.locator('.count').innerText(), /Câu 1\/9 · am/);
 });
 
 await step('chạy được khi mất mạng', async () => {
