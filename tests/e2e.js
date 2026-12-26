@@ -31,6 +31,7 @@ async function open(state, opts = {}) {
   await c.route('**/w/api.php**', (r) => r.abort());
   await c.addInitScript(([k, s]) => { if (s && !localStorage.getItem(k)) localStorage.setItem(k, s); }, [KEY, state && JSON.stringify(state)]);
   const p = await c.newPage();
+  p.setDefaultTimeout(8000);
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(URL_);
   return p;
@@ -42,7 +43,8 @@ async function card(p) { // học xong một thẻ
   if (await p.locator('[data-act=reveal]').count()) await p.locator('[data-act=reveal]').click();
   await p.locator('[data-act=lesson-next]').click();
 }
-const step = async (name, fn) => { await fn(); console.log('✓', name); };
+// ONLY="tập nói" npm run test:e2e: chỉ chạy các bước có tên chứa chữ đó
+const step = async (name, fn) => { if (process.env.ONLY && !name.includes(process.env.ONLY)) return; await fn(); console.log('✓', name); };
 
 await step('bỏ dở bài thì học tiếp đúng thẻ; bỏ dở kiểm tra không mất từ', async () => {
   const p = await open(old());
@@ -194,6 +196,81 @@ await step('góc viết: giữ câu nháp, mỗi câu chỉ thưởng một lầ
   wait = 400; await p.fill('#wtext', `We need this ${w} today`); await p.locator('[data-act=w-check]').click();
   await p.locator('[data-act=w-new]').click(); await p.waitForTimeout(600);
   assert.equal((await saved(p)).coins, 1005); assert.equal(await p.inputValue('#wtext'), '');
+});
+
+// Bộ nhận giọng giả: window.say = chữ máy sẽ "nghe" được, hoặc { error } / { hang: true }
+const fakeMic = (p) => p.addInitScript(() => {
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    start() {
+      window.micStarts = (window.micStarts || 0) + 1; const s = window.say;
+      if (s && s.hang) return;
+      setTimeout(() => { if (this.dead) return; if (s.error) { this.onerror({ error: s.error }); return this.onend(); }
+        this.onstart(); this.onresult({ results: [Object.assign([{ transcript: s }], { isFinal: true })] }); this.onend(); }, 20);
+    }
+    abort() { this.dead = true; }
+  };
+});
+const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+const byWord = (w) => Object.values(WORDS).find((x) => x.ex[1] === w || x.ex[0] === w);
+
+await step('tập nói: nói sai được chỉ chỗ và nói lại, nói đúng được thưởng, lần sau tự nói', async () => {
+  const p = await open(old()); await fakeMic(p); await p.reload(); await go(p, 'speak'); await shot(p, 'speak');
+  const target = () => p.locator('.card.q .meta').first().innerText().then(byWord);
+  for (let i = 0; i < 6; i++) {
+    const w = await target(); assert.ok(w, `câu ${i}`);
+    if (i === 0) {
+      await p.evaluate((t) => { window.say = t; }, 'something else'); await p.locator('[data-act=sp-listen]').click();
+      await p.locator('.fb.bad').waitFor(); await shot(p, 'speak-bad'); assert.ok(await p.locator('.said .bad').count());
+      await p.locator('[data-act=sp-again]').click();
+    }
+    await p.evaluate((t) => { window.say = t; }, w.ex[0]); await p.locator('[data-act=sp-listen]').click();
+    await p.locator('.fb.ok').waitFor(); await p.locator('[data-act=sp-next]').click();
+  }
+  assert.match(await p.locator('h2', { hasText: 'Đạt hết' }).innerText(), /Qua hải quan/);
+  const s = await saved(p); assert.equal(s.coins, 1018); assert.equal(Object.keys(s.speak).length, 6);
+  for (const id in s.items) if (id.startsWith('w:') && !s.speak[id]) s.speak[id] = { ok: 1, last: Date.now() + DAY, paid: null }; // để tới lượt nói lại các từ vừa rồi
+  const q = await open(s); await fakeMic(q); await q.reload(); await go(q, 'speak'); await shot(q, 'recall');
+  const vi = await q.locator('.q-word').innerText(), w = byWord(vi); assert.ok(w, vi);
+  assert.ok(!(await q.locator('main').innerText()).includes(w.ex[0]));
+  await q.evaluate((t) => { window.say = t; }, w.ex[0]); await q.locator('[data-act=sp-listen]').click(); await q.locator('.fb.ok').waitFor();
+  assert.equal((await saved(q)).coins, 1018); // hôm nay đã thưởng từ này
+});
+
+await step('tập nói: micro bị chặn, treo hoặc im lặng thì chuyển sang bàn phím và vẫn chấm được', async () => {
+  for (const say of [{ error: 'service-not-allowed' }, { error: 'not-allowed' }, { hang: true }]) {
+    const p = await open(old()); await fakeMic(p); await p.clock.install(); await p.reload(); await go(p, 'speak');
+    await p.evaluate((s) => { window.say = s; }, say); await p.locator('[data-act=sp-listen]').click();
+    await p.clock.runFor(9000); await p.locator('#sptext').waitFor(); await shot(p, 'speak-kb');
+    const w = byWord(await p.locator('.card.q .meta').first().innerText());
+    await p.fill('#sptext', w.ex[0]); await p.locator('[data-act=sp-grade]').click(); await p.locator('.fb.ok').waitFor();
+    assert.equal((await saved(p)).kbMic, true);
+    await p.locator('[data-act=sp-next]').click(); assert.ok(await p.locator('#sptext').count());
+    await p.locator('[data-act=sp-mic]').click(); assert.ok(await p.locator('[data-act=sp-listen]').count());
+  }
+  const q = await open(old()); await fakeMic(q); await q.reload(); await go(q, 'speak');
+  await q.evaluate(() => { window.say = { error: 'no-speech' }; });
+  await q.locator('[data-act=sp-listen]').click(); await q.locator('.hint', { hasText: 'Chưa nghe thấy' }).waitFor();
+  await q.locator('[data-act=sp-listen]').click(); await q.locator('#sptext').waitFor();
+});
+
+await step('tập nói: rời màn hình lúc đang nghe thì không chấm nữa', async () => {
+  const p = await open(old()); await fakeMic(p); await p.reload(); await go(p, 'speak');
+  await p.evaluate(() => { window.say = 'one ticket to Tokyo please'; document.querySelector('[data-act=sp-listen]').click(); document.querySelector('.back').click(); });
+  await p.waitForTimeout(200); assert.ok(await p.locator('.mission').count()); assert.deepEqual((await saved(p)).speak, {});
+});
+
+await step('tập đọc: khóa bài có từ chưa học, trả lời đúng được thưởng một lần, đọc to cả bài', async () => {
+  const p = await open(old()); await fakeMic(p); await p.reload(); await go(p, 'library'); await shot(p, 'library');
+  assert.equal(await p.locator('.game.locked').count(), 15);
+  for (let round = 0; round < 2; round++) {
+    await go(p, 'library'); await p.locator('[data-reading=trip]').click(); if (!round) await shot(p, 'reading');
+    await p.locator('[data-word]').first().click(); await p.locator('.sheet .word').waitFor(); await p.locator('.sheet > [data-act=sheet-close]').click();
+    await p.locator('[data-act=rd-ask]').click();
+    for (const a of ['On Monday', 'In a small bag']) { await p.locator('[data-readans]', { hasText: a }).click(); await p.locator('.fb.ok').waitFor(); if (!round) await shot(p, 'question'); await p.locator('[data-act=rd-next]').click(); }
+    assert.equal((await saved(p)).coins, 1020);
+  }
+  await p.locator('[data-act=rd-aloud]').click(); assert.match(await p.locator('.count').innerText(), /^1\/7/);
+  await p.evaluate(() => { window.say = 'my wants to go to Bangkok'; }); await p.locator('[data-act=sp-listen]').click(); await p.locator('.fb.ok').waitFor();
 });
 
 await step('chữ trên nút nền xanh đủ tương phản (≥ 4,5:1), kể cả khi rê chuột', async () => {

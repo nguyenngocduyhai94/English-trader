@@ -3,14 +3,15 @@ import { SIGHTS, DISHES, TASTE_WORDS, REQUESTS } from './travel.js';
 import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
 import { IPA } from './ipa.js';
 import { naturalRewrites, topicMatches } from './phrasebank.js';
+import { READINGS } from './readings.js';
 import * as S from './store.js';
-import { tooClose, unitPrice, firstIpa, maskName } from './logic.js';
-import { speak, speakSoon, stopSpeak, canSpeak } from './speech.js';
+import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, SPEAK_PASS, soundTips, readingWords, isForm } from './logic.js';
+import { speak, speakSoon, stopSpeak, canSpeak, canListen, listen, finishListen, stopListen } from './speech.js';
 
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -45,7 +46,7 @@ function toast(msg, ms = 2200) {
 function addCoins(n) { st().coins += n; S.save(); }
 
 function go(name, params = {}) {
-  stopSpeak();
+  stopSpeak(); stopListen();
   if (name === 'write') { startWrite(); return; }
   screen = name; ctx = params; sheet = null;
   window.scrollTo(0, 0);
@@ -342,6 +343,8 @@ function renderHome() {
     { go: 'lesson', icon: '🏨', name: 'Khách sạn', sub: left ? `Học ${left} mục mới` : 'Đã học đủ hôm nay', hot: left > 0 },
     { go: 'review', icon: '☕', name: 'Quán cà phê', sub: due ? S.reviewLeft() ? `Ôn ${S.reviewLeft()} thẻ hôm nay` : `Đủ hôm nay, còn ${due} thẻ` : 'Không có thẻ cần ôn', hot: S.reviewLeft() > 0 },
     { go: 'write', icon: '✍️', name: 'Góc viết', sub: 'Tự đặt câu, được sửa lỗi' },
+    { go: 'speak', icon: '🛂', name: 'Hải quan', sub: 'Tập nói bằng từ đã học' },
+    { go: 'library', icon: '📚', name: 'Thư viện', sub: 'Tập đọc bằng từ đã học' },
     { go: 'food', icon: '🍜', name: 'Nhà hàng', sub: 'Món đặc sản & cách gọi món' },
     { go: 'sights', icon: '📸', name: 'Ngắm cảnh', sub: 'Địa danh nổi tiếng' },
     { go: 'market', icon: '🛒', name: 'Chợ', sub: 'Mua rẻ, bán đắt' },
@@ -349,7 +352,6 @@ function renderHome() {
     { go: 'invest', icon: '💼', name: 'Đầu tư', sub: dailyIncome() ? `Lãi ${fmt(dailyIncome())} 🪙/ngày` : 'Mua cơ sở kinh doanh' },
     { go: 'gifts', icon: '🎁', name: 'Tiệm quà', sub: 'Quà lưu niệm & vật phẩm' },
     { go: 'airport', icon: '✈️', name: 'Sân bay', sub: 'Mua vé đi thành phố mới' },
-    { soon: 'Sắp có: "Visa giọng nói" luyện phát âm từng âm.', icon: '🛂', name: 'Hải quan', sub: 'Sắp có' },
     { soon: 'Sắp có: luyện hội thoại mẫu với đối tác theo tình huống.', icon: '🤝', name: 'Đối tác', sub: 'Sắp có' },
   ];
   return `
@@ -869,7 +871,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.7 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.8 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -1068,7 +1070,7 @@ function renderTravelPractice() {
     return `${backbar(title, T.from)}<main class="page center"><div class="card big">
       <div class="logo">🏆</div><h2>Đúng ${T.right}/${T.list.length}</h2>
       <p class="meta">+${T.right * 3} 🪙</p>
-      <p class="note">Các món, câu, địa danh vừa luyện đã được đưa vào <b>Quán cà phê</b> để ôn lại đúng lúc sắp quên. Câu sai sẽ gặp lại sớm hơn.</p>
+      <p class="note">Muốn nhớ lâu thì vài hôm quay lại đây luyện một lượt. Quán cà phê chỉ ôn từ vựng${T.tp === 'food' ? ', gồm cả từ chỉ vị giác vừa luyện' : ''}.</p>
       <button class="btn primary" data-act="tprac-${T.tp === 'food' ? 'food' : 'sights'}">Luyện lượt mới</button>
       <button class="btn" data-go="${T.from}">Quay lại</button>
     </div></main>`;
@@ -1314,6 +1316,209 @@ function renderWrite() {
   </main>`;
 }
 
+// ================= Tập nói (Hải quan) =================
+// Mỗi mục: { en, vi, id: thẻ từ vựng (nếu có), recall: chỉ cho nghĩa tiếng Việt, tự nói tiếng Anh }
+const SPEAK_BATCH = 6;
+const SPEAK_COINS = 3;
+
+function speakPool() { return learnedWordIds().filter((id) => WORDS[id.slice(2)].ex); }
+// Lâu chưa nói thì tới trước. Lần đầu nhìn câu đọc to, đạt rồi thì lần sau tự nói từ nghĩa tiếng Việt.
+function speakList() {
+  const log = st().speak;
+  return shuffle(speakPool()).sort((a, b) => (log[a]?.last || 0) - (log[b]?.last || 0)).slice(0, SPEAK_BATCH)
+    .map((id) => { const w = WORDS[id.slice(2)]; return { id, en: w.ex[0], vi: w.ex[1], recall: !!log[id]?.ok }; });
+}
+function startSpeak(list, title, from) {
+  stopListen();
+  ctx = { sp: true, list, title, from, idx: 0, res: null, live: '', on: false, note: '', silent: 0, coins: 0, results: [] };
+  screen = 'speak'; sheet = null;
+}
+
+function heardWords(words) {
+  return `<div class="ruby said">${words.map((w) => `<span class="rw ${w.name ? 'skip' : w.ok ? 'ok' : 'bad'}"><b>${esc(w.text)}</b><small>${w.name ? 'tên riêng' : w.ok ? '✓' : w.heard ? `nghe ra: ${esc(w.heard)}` : 'thiếu'}</small></span>`).join('')}</div>`;
+}
+function missTips(words) {
+  const miss = words.filter((w) => !w.ok).sort((a, b) => b.target - a.target || b.word.length - a.word.length).filter((w, i, a) => a.findIndex((x) => x.word === w.word) === i).slice(0, 2);
+  return miss.map((w) => {
+    const ipa = wordIpa(w.word), tips = w.tail ? [`Máy nghe thiếu âm cuối: "${w.heard}" thay vì "${w.word}".`] : [];
+    tips.push(...soundTips(ipa));
+    return `<div class="tip"><div class="ipa"><b>${esc(w.word)}</b> ${esc(ipa)} ${speakBtn(w.word)}</div>${tips.slice(0, 2).map((t) => `<div>👄 ${esc(t)}</div>`).join('')}</div>`;
+  }).join('');
+}
+
+function renderSpeak() {
+  if (!ctx.sp) {
+    if (!speakPool().length) {
+      return `${backbar('Hải quan · Tập nói')}<main class="page center"><div class="card big"><div class="logo">🛂</div>
+        <h2>Chưa có từ nào để nói</h2><p class="note">Học vài từ ở Khách sạn trước, rồi quay lại đây nói bằng chính các từ đó.</p>
+        <button class="btn primary" data-go="lesson">Vào Khách sạn học từ</button></div></main>`;
+    }
+    startSpeak(speakList(), 'Hải quan · Tập nói', 'home');
+  }
+  const T = ctx, kb = st().kbMic || !canListen();
+  if (T.idx >= T.list.length) {
+    const good = T.results.filter(Boolean).length, again = T.list.length - good;
+    return `${backbar(T.title, T.from)}<main class="page center"><div class="card big">
+      <div class="logo">${again ? '💪' : '🛂'}</div><h2>${again ? `Đạt ${good}/${T.list.length} câu` : 'Qua hải quan! Đạt hết các câu'}</h2>
+      <p class="meta">+${T.coins} 🪙</p>
+      ${again ? '<button class="btn primary" data-act="sp-retry">Nói lại câu chưa đạt</button>' : ''}
+      ${T.from === 'home' ? `<button class="btn ${again ? '' : 'primary'}" data-go="speak">Nói lượt mới</button>` : ''}
+      <button class="btn" data-go="${T.from}">${T.from === 'home' ? 'Về thành phố' : 'Về Thư viện'}</button>
+    </div></main>`;
+  }
+  const q = T.list[T.idx], R = T.res, word = q.id ? WORDS[q.id.slice(2)].word : null, hide = q.recall && !T.show && !R;
+  const card = hide
+    ? `<div class="q-label">💬 Nói câu này bằng tiếng Anh</div><div class="q-word vi">${esc(q.vi)}</div>
+       <div class="meta">Dùng từ <b>${esc(word)}</b> ${esc(firstIpa(WORDS[q.id.slice(2)].ipa))}</div>
+       <button class="link-btn mid" data-act="sp-show">Quên rồi, xem câu mẫu</button>`
+    : `<div class="q-label">🗣️ ${R ? 'Câu mẫu' : 'Nghe mẫu rồi đọc to câu này'}</div><div class="q-word vi">${gradeSpeech(q.en, '', word).words.map((w) => (w.target ? `<span class="hl">${esc(w.text)}</span>` : esc(w.text))).join(' ')}</div>
+       <div class="listen-big">${speakBtn(q.en)}</div>${R ? '' : ipaRuby(q.en)}<div class="meta">${esc(q.vi)}</div>`;
+  let body;
+  if (R) {
+    body = `<div class="card fb ${R.pass ? 'ok' : 'bad'}"><div class="fb-title">${R.pass ? '✅ Đạt!' : '🔁 Chưa đạt, nói lại nhé.'} Máy nghe đúng ${R.pct}% số từ.</div>
+        <div class="meta">Máy nghe ra: "${esc(R.raw)}"</div>
+        ${heardWords(R.words)}${missTips(R.words)}
+        ${!R.pass && R.pct >= SPEAK_PASS && word ? `<p class="meta">Từ cần tập là <b>${esc(word)}</b>, máy phải nghe ra từ này mới tính đạt.</p>` : ''}</div>
+      ${dock(`<div class="row gap"><button class="btn ${R.pass ? '' : 'primary'}" data-act="sp-again">Nói lại</button><button class="btn ${R.pass ? 'primary' : ''}" data-act="sp-next">Tiếp ›</button></div>`)}`;
+  } else if (kb) {
+    body = `${T.note ? `<div class="card hint">${T.note}</div>` : ''}
+      <div class="card"><h3>🎤 Nói bằng micro trên bàn phím</h3>
+        <textarea id="sptext" class="code wbox" rows="2" lang="en-US" placeholder="Chữ bạn nói sẽ hiện ở đây" autocorrect="off" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+        <ol class="meta"><li>Chạm vào ô trên để hiện bàn phím.</li><li>Bấm 🌐 đổi sang bàn phím <b>English (US)</b>.</li><li>Bấm nút <b>micro</b> ở góc bàn phím rồi nói, đừng gõ.</li></ol>
+        <p class="meta">Không thấy nút micro? Vào Cài đặt → Cài đặt chung → Bàn phím, bật <b>Bật Đọc chính tả</b> và thêm bàn phím English (US).</p></div>
+      <div class="row">${canListen() ? '<button class="link-btn" data-act="sp-mic">Thử lại micro trong app</button>' : '<span></span>'}<button class="link-btn" data-act="sp-skip">Bỏ qua câu này</button></div>
+      ${dock('<button class="btn primary big" data-act="sp-grade">Chấm câu vừa nói</button>')}`;
+  } else {
+    body = `${T.note ? `<div class="card hint">${T.note}</div>` : ''}
+      ${T.on ? `<div class="card q live"><div class="q-label">Đang nghe…</div><div id="splive" class="q-word vi en-s">${esc(T.live) || '…'}</div></div>` : ''}
+      <div class="row"><button class="link-btn" data-act="sp-kb">Micro không chạy?</button><button class="link-btn" data-act="sp-skip">Bỏ qua câu này</button></div>
+      ${dock(`<button class="btn big ${T.on ? 'rec' : 'primary'}" data-act="${T.on ? 'sp-stop' : 'sp-listen'}">${T.on ? '⏹ Nói xong rồi' : '🎤 Bấm rồi nói'}</button>`)}`;
+  }
+  return `${backbar(T.title, T.from)}<main class="page">
+    <div class="progress"><i style="width:${(T.idx / T.list.length) * 100}%"></i></div>
+    <div class="count">${T.idx + 1}/${T.list.length} · ${hide ? 'Tự nói' : 'Đọc to'}</div>
+    <div class="card q">${card}</div>${body}
+    <p class="meta center">Giọng nói do bộ nhận giọng có sẵn của máy xử lý, app không lưu ghi âm. Máy chỉ cho biết nghe ra chữ gì, không chấm từng âm, nên đôi khi nghe nhầm.</p>
+  </main>`;
+}
+
+function speakHeard(alts) {
+  const T = ctx, q = T.list[T.idx], word = q.id ? WORDS[q.id.slice(2)].word : null;
+  // máy đưa ra vài cách nghe: lấy cách khớp nhất
+  const all = alts.map((a) => ({ raw: a, ...gradeSpeech(q.en, a, word) })).sort((a, b) => b.pass - a.pass || b.pct - a.pct);
+  const R = T.res = all[0];
+  T.on = false; T.silent = 0; T.note = '';
+  if (R.pass) T.results[T.idx] = true;
+  if (q.id) {
+    const L = st().speak[q.id] = st().speak[q.id] || { ok: 0, last: 0, paid: null };
+    L.last = Date.now();
+    if (R.pass) {
+      L.ok++;
+      if (L.paid !== S.todayStr()) { L.paid = S.todayStr(); T.coins += SPEAK_COINS; st().coins += SPEAK_COINS; }
+    }
+  }
+  S.save(); checkMission(); renderAnswer();
+}
+function speakListen() {
+  const T = ctx;
+  if (T.on) return;
+  T.on = true; T.live = ''; T.note = '';
+  const mine = (fn) => (x) => { if (ctx === T && screen === 'speak' && T.on) fn(x); };
+  render();
+  listen({
+    onText: mine((t) => { T.live = t; const el = document.getElementById('splive'); if (el) el.textContent = t; }),
+    onDone: mine(speakHeard),
+    onFail: mine((why) => {
+      T.on = false;
+      if (why === 'network') T.note = '📶 Cần có mạng để máy nghe giọng nói. Kiểm tra mạng rồi thử lại.';
+      else if (why === 'silent' && ++T.silent < 2) T.note = '🙉 Chưa nghe thấy gì. Bấm nút rồi nói ngay, đưa điện thoại gần miệng hơn.';
+      else {
+        st().kbMic = true; S.save();
+        T.note = why === 'denied' ? '🔒 App chưa được phép dùng micro. Bạn nói qua bàn phím nhé, cách này vẫn được chấm như thường.'
+          : '🎤 Micro trong app không chạy trên máy này. Bạn nói qua bàn phím nhé, cách này vẫn được chấm như thường.';
+      }
+      render();
+    }),
+  });
+}
+function speakStep(n) { ctx.idx += n; ctx.res = null; ctx.show = false; ctx.on = false; ctx.note = ''; ctx.live = ''; stopListen(); renderTop(); }
+
+// ================= Tập đọc (Thư viện) =================
+const VOCAB = CURRICULUM.filter((id) => id.startsWith('w:')).map((id) => WORDS[id.slice(2)].word);
+const WORD_ID = Object.fromEntries(CURRICULUM.filter((id) => id.startsWith('w:')).map((id) => [WORDS[id.slice(2)].word, id]));
+const READ_WORDS = Object.fromEntries(READINGS.map((r) => [r.id, readingWords(r, VOCAB)]));
+const readMissing = (r) => READ_WORDS[r.id].filter((w) => !st().items[WORD_ID[w]]);
+const READ_COINS = 10; // mỗi câu hỏi đúng, thưởng một lần
+
+function renderLibrary() {
+  const s = st(), open = READINGS.filter((r) => !readMissing(r).length);
+  const done = open.filter((r) => s.readings[r.id] != null).length;
+  return `${header()}${backbar('Thư viện · Tập đọc')}<main class="page">
+    <p class="note">Bài ngắn viết bằng các từ <b>đã học</b>. Đọc hiểu, trả lời câu hỏi, rồi đọc to cả bài. Đã đọc <b>${done}/${READINGS.length}</b> bài.</p>
+    ${ROUTE.map((c) => {
+      const list = READINGS.filter((r) => r.city === c), city = CITIES.find((x) => x.id === c);
+      return `<h3 class="section-title">${city.flag} ${city.name}</h3><div class="list">${list.map((r) => {
+        const miss = readMissing(r).length, got = s.readings[r.id];
+        return `<button class="game ${miss ? 'locked' : ''}" ${miss ? `data-soon="Học thêm ${miss} từ nữa ở Khách sạn là mở bài này."` : `data-reading="${r.id}"`}>
+          <span class="icon">${r.icon}</span><div><b>${esc(r.title)}</b><small>${miss ? `🔒 Còn ${miss} từ chưa học` : `${esc(r.vi)}${got != null ? ` · ✅ Đúng ${got}/${r.q.length}` : ''}`}</small></div><span class="chev">›</span></button>`;
+      }).join('')}</div>`;
+    }).join('')}
+  </main>`;
+}
+
+// Tô các từ đã học trong câu, chạm để xem nghĩa
+function markLearned(sentence, words) {
+  return sentence.split(' ').map((x) => {
+    const low = x.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, ''), w = words.find((v) => isForm(low, v));
+    return w ? `<button class="lw" data-word="${WORD_ID[w]}">${esc(x)}</button>` : esc(x);
+  }).join(' ');
+}
+
+function renderReading() {
+  const T = ctx, r = READINGS.find((x) => x.id === T.id), words = READ_WORDS[r.id];
+  const evidence = T.qi != null && T.answered != null ? r.q[T.qi][2] : -1;
+  const passage = `<div class="card big">
+      <h2 class="center">${r.icon} ${esc(r.title)}</h2>
+      <button class="btn" data-act="rd-play">${T.playing ? '⏹ Dừng đọc' : '🔊 Nghe cả bài'}</button>
+      ${r.text.map(([en, vi], i) => `<div class="example ${i === evidence ? 'proof' : ''}">
+        <div class="en"><span>${markLearned(en, words)}</span></div>
+        ${T.show[i] || i === evidence ? `<div class="vi">${esc(vi)}</div>` : ''}
+        <div class="line-tools">${speakBtn(en)}${T.show[i] || i === evidence ? '' : `<button class="link-btn" data-vi="${i}">Xem nghĩa</button>`}</div></div>`).join('')}
+    </div>`;
+  let body;
+  if (T.qi == null) {
+    body = `<p class="note">Thử đọc và tự hiểu trước. Chạm vào <b class="hl">từ đã học</b> để nhắc lại nghĩa.</p>${passage}${dock('<button class="btn primary big" data-act="rd-ask">Đọc xong, trả lời câu hỏi ›</button>')}`;
+  } else if (T.qi >= r.q.length) {
+    body = `<div class="card big center"><div class="logo">📖</div><h2>Đúng ${T.right}/${r.q.length} câu</h2>
+        ${T.coins ? `<p class="meta">+${T.coins} 🪙</p>` : ''}
+        <p class="note">Giờ đọc to cả bài để luyện miệng nhé. App nghe từng câu và chỉ chỗ máy nghe chưa ra.</p>
+        <button class="btn primary" data-act="rd-aloud">🎤 Đọc to cả bài</button>
+        <button class="btn" data-reading="${r.id}">Đọc lại bài</button>
+        <button class="btn" data-go="library">Về Thư viện</button></div>`;
+  } else {
+    body = `<div class="count">Câu hỏi ${T.qi + 1}/${r.q.length}</div>
+      <div class="card q"><div class="q-label">❓ Đọc hiểu</div><div class="q-word vi en-s">${esc(r.q[T.qi][0])}</div></div>
+      <div class="opts">${T.opts.map((o, i) => `<button class="opt ${T.answered == null ? '' : o.ok ? 'ok' : i === T.answered ? 'bad' : 'dim'}" data-readans="${i}" ${T.answered != null ? 'disabled' : ''}>${esc(o.text)}</button>`).join('')}</div>
+      ${T.answered != null ? `<div class="card fb ${T.opts[T.answered].ok ? 'ok' : 'bad'}"><div class="fb-title">${T.opts[T.answered].ok ? '✅ Chính xác!' : '❌ Chưa đúng'}</div>
+        <div class="q-label">Câu trong bài:</div><div class="example"><div class="en">${esc(r.text[evidence][0])}</div><div class="vi">${esc(r.text[evidence][1])}</div></div></div>`
+      : T.peek ? passage : '<button class="link-btn mid" data-act="rd-peek">Xem lại bài đọc</button>'}
+      ${T.answered != null ? dock('<button class="btn primary big" data-act="rd-next">Tiếp ›</button>') : ''}`;
+  }
+  return `${backbar('Thư viện · ' + esc(r.vi), 'library')}<main class="page">${body}</main>
+    ${sheet ? `<div class="sheet-bg" data-act="sheet-close"></div><div class="sheet tall">${detailHtml(sheet.id)}<button class="btn" data-act="sheet-close">Đóng</button></div>` : ''}`;
+}
+function readQuestion(i) {
+  const T = ctx, r = READINGS.find((x) => x.id === T.id);
+  T.qi = i; T.answered = null; T.peek = false; T.playing = false;
+  if (i < r.q.length) T.opts = shuffle(r.q[i][1].map((text, k) => ({ text, ok: k === 0 })));
+  else {
+    const s = st(), before = s.readings[r.id] || 0;
+    T.coins = Math.max(0, T.right - before) * READ_COINS; s.coins += T.coins;
+    s.readings[r.id] = Math.max(before, T.right); S.save(); checkMission();
+  }
+  renderTop();
+}
+
 // ================= Đầu tư =================
 function allBiz() { return Object.values(BUSINESSES).flat(); }
 function dailyIncome() { const b = st().biz || {}; return allBiz().filter((x) => b[x.id]).reduce((a, x) => a + x.income, 0); }
@@ -1406,7 +1611,7 @@ function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -1508,6 +1713,13 @@ document.addEventListener('click', (e) => {
     s.coins -= it.cost; S.save(); toast(`Đã mua ${it.name}`); render(); return;
   }
   if (d.story) { const [city, id] = d.story.split(':'); screen = 'story'; ctx = { city, id, show: {} }; sheet = null; window.scrollTo(0, 0); render(); return; }
+  if (d.reading) { stopSpeak(); screen = 'reading'; ctx = { id: d.reading, show: {}, qi: null, right: 0 }; sheet = null; renderTop(); return; }
+  if (d.word) { sheet = { id: d.word }; render(); speak(WORDS[d.word.slice(2)].word); return; }
+  if (d.readans != null) {
+    if (ctx.answered != null) return;
+    ctx.answered = +d.readans; if (ctx.opts[ctx.answered].ok) ctx.right++;
+    renderAnswer(); return;
+  }
   if (d.vi != null) { ctx.show[+d.vi] = true; render(); return; }
   if (d.storyans != null) {
     if (ctx.answered != null) return;
@@ -1578,6 +1790,29 @@ document.addEventListener('click', (e) => {
       speak(findSouvenir(T.city, T.id).story.map((x) => x[0]).join(' '), false, () => { if (ctx === T && T.playing === run) { T.playing = false; render(); } });
       render(); return;
     }
+    case 'sp-listen': speakListen(); return;
+    case 'sp-stop': finishListen(); return;
+    case 'sp-show': stopListen(); ctx.on = false; ctx.show = true; render(); return;
+    case 'sp-kb': stopListen(); ctx.on = false; ctx.note = ''; st().kbMic = true; S.save(); render(); return;
+    case 'sp-mic': ctx.note = ''; ctx.silent = 0; st().kbMic = false; S.save(); render(); return;
+    case 'sp-grade': {
+      const text = document.getElementById('sptext').value.trim();
+      if (!text) { toast('Chưa có chữ nào. Bấm micro trên bàn phím rồi nói nhé'); return; }
+      speakHeard([text]); return;
+    }
+    case 'sp-again': speakStep(0); return;
+    case 'sp-next': case 'sp-skip': speakStep(1); return;
+    case 'sp-retry': startSpeak(ctx.list.filter((_, i) => !ctx.results[i]), ctx.title, ctx.from); renderTop(); return;
+    case 'rd-ask': readQuestion(0); return;
+    case 'rd-next': readQuestion(ctx.qi + 1); return;
+    case 'rd-peek': ctx.peek = true; render(); return;
+    case 'rd-aloud': startSpeak(READINGS.find((x) => x.id === ctx.id).text.map(([en, vi]) => ({ en, vi })), 'Thư viện · Đọc to', 'library'); renderTop(); return;
+    case 'rd-play': {
+      if (ctx.playing) { ctx.playing = false; stopSpeak(); render(); return; }
+      const T = ctx, run = {}; T.playing = run;
+      speak(READINGS.find((x) => x.id === T.id).text.map((x) => x[0]).join(' '), false, () => { if (ctx === T && T.playing === run) { T.playing = false; render(); } });
+      render(); return;
+    }
     case 'backup': saveBackup(); return;
     case 'export': ctx = { code: S.exportCode() }; render();
       if (navigator.clipboard) navigator.clipboard.writeText(ctx.code).then(() => toast('Đã chép mã vào bộ nhớ tạm'), () => {});
@@ -1619,7 +1854,11 @@ function fly(id) {
 // Phím Enter ở màn hình chào
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'name') document.querySelector('[data-act="start"]').click(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { S.save(); stopSpeak(); return; }
+  if (document.visibilityState === 'hidden') {
+    S.save(); stopSpeak(); stopListen();
+    if (screen === 'speak' && ctx.on) { ctx.on = false; render(); }
+    return;
+  }
   // mở lại app (thường là sáng hôm sau): tính ngày mới và vẽ lại, trừ khi đang làm dở
   if (!st()) return;
   const newDay = S.rollDay();

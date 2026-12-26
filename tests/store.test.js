@@ -42,8 +42,8 @@ test('sai một thẻ đã nhớ lâu thì chỉ lùi, không học lại từ �
 test('chỉ tiêu ôn mỗi ngày tối đa 40 thẻ, bài chính trước, quá hạn lâu trước', () => {
   const s = S.get();
   CURRICULUM.slice(0, 60).forEach((id, i) => { s.items[id] = { box: 2, due: at(1) - (i + 1) * 1000, right: 1, wrong: 0, added: 1 }; });
-  s.items['s:bangkok:0'] = { box: 2, due: 1, right: 1, wrong: 0, added: 1 };
-  assert.equal(S.dueSorted()[0], CURRICULUM[59]); assert.equal(S.dueSorted().at(-1), 's:bangkok:0');
+  s.items['t:0'] = { box: 2, due: 1, right: 1, wrong: 0, added: 1 };
+  assert.equal(S.dueSorted()[0], CURRICULUM[59]); assert.equal(S.dueSorted().at(-1), 't:0');
   assert.equal(S.reviewTarget(), 40); assert.equal(S.reviewLeft(), 40); assert.equal(S.extraLock(), 'due');
   s.daily.reviewed = 40; assert.equal(S.reviewLeft(), 0); assert.equal(S.reviewTarget(), 40); assert.notEqual(S.extraLock(), 'due');
   s.items = {}; s.daily.reviewed = 0; assert.equal(S.reviewTarget(), 0); assert.equal(S.reviewLeft(), 0);
@@ -93,4 +93,11 @@ test('mã sao lưu: khôi phục y nguyên; mã hỏng không đụng tới ti�
   const p = S.parseCode(` ${code.slice(0, 50)}\n${code.slice(50)} `);
   assert.equal(S.get().name, 'Khác');
   S.restore(p); assert.equal(S.get().coins, 1234); assert.ok(S.get().items['w:review']);
+});
+
+test('quán cà phê chỉ ôn từ vựng: bỏ món ăn, địa danh, câu gọi món nhưng vẫn giữ tiến độ của chúng', () => {
+  const s = S.get(), old = { box: 2, due: 1, right: 3, wrong: 0, added: 1 };
+  for (const id of ['d:bangkok:0', 's:bangkok:0', 'p:0:0', 't:0', 'w:pay']) s.items[id] = { ...old };
+  assert.deepEqual(S.dueIds().sort(), ['t:0', 'w:pay']); assert.equal(S.reviewTarget(), 2);
+  S.save(); S.load(); assert.deepEqual(S.get().items['d:bangkok:0'], old);
 });
