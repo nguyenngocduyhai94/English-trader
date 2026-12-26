@@ -270,3 +270,16 @@ h3.sec { margin: 16px 4px 8px; font-size: 16px; }
 .filebtn:focus-within { outline: 2px solid var(--green); }
 .mission .meta + .bar { margin-top: 12px; }
 .part.suffix small, .mean-flow .real small { color: var(--sub-d); }
+
+/* Tập nói & Tập đọc */
+.hl { color: var(--green-t); }
+.link-btn.mid { align-self: center; }
+.btn.rec { background: var(--red-l); border-color: var(--red); }
+.card.q.live { border-color: var(--green); }
+.said .rw.ok b, .said .rw.ok small { color: var(--green-t); }
+.said .rw.bad b { color: var(--red); text-decoration: underline; } .said .rw.bad small { color: var(--red); }
+.said .rw.skip b { color: var(--sub); }
+.fb .tip { background: #fff; }
+.lw { border: 0; background: none; padding: 0; font-weight: 600; color: var(--green-t); border-bottom: 2px dotted var(--green); }
+.example.proof { background: var(--green-l); border-radius: 0 10px 10px 0; }
+.line-tools { display: flex; align-items: center; gap: 8px; margin-top: 4px; }

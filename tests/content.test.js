@@ -1,8 +1,9 @@
 // Luật câu hỏi, giá chợ và nội dung học. Chạy: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tooClose, unitPrice, firstIpa, maskName } from '../js/logic.js';
-import { AFFIXES, ROOTS, WORDS, CURRICULUM } from '../js/data.js';
+import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, soundTips, readingWords } from '../js/logic.js';
+import { AFFIXES, ROOTS, WORDS, CURRICULUM, ITEM_CITY } from '../js/data.js';
+import { READINGS } from '../js/readings.js';
 
 const card = (id) => ({ id, vi: { a: AFFIXES, r: ROOTS, w: WORDS }[id[0]][id.slice(2)].meaning });
 
@@ -37,4 +38,55 @@ test('giáo trình không trùng, không thiếu nội dung, câu mẫu có đ�
   assert.equal(new Set(CURRICULUM).size, CURRICULUM.length);
   for (const id of CURRICULUM) assert.ok(card(id).vi, id);
   for (const w of Object.values(WORDS)) { assert.ok(firstIpa(w.ipa), w.word); assert.equal(w.ex.length, 2, w.word); }
+});
+
+const VOCAB = CURRICULUM.filter((id) => id.startsWith('w:')).map((id) => WORDS[id.slice(2)].word);
+
+test('bài đọc: mở được trong đúng thành phố, câu hỏi hợp lệ, mỗi thành phố đều có bài', () => {
+  let prev = -1;
+  for (const r of READINGS) {
+    const used = readingWords(r, VOCAB), last = Math.max(...used.map((w) => VOCAB.indexOf(w)));
+    const city = ITEM_CITY[CURRICULUM.find((id) => id.startsWith('w:') && WORDS[id.slice(2)].word === VOCAB[last])];
+    assert.equal(city, r.city, `${r.id}: từ mới nhất là "${VOCAB[last]}"`);
+    assert.ok(used.length >= 5, `${r.id} chỉ có ${used.length} từ đã học`);
+    assert.ok(last >= prev, `${r.id} mở trước bài đứng trên nó`); prev = last;
+    for (const [q, opts, at] of r.q) { assert.ok(q && r.text[at], r.id); assert.equal(new Set(opts).size, 3, r.id); }
+    for (const [en, vi] of r.text) assert.ok(en && vi, r.id);
+  }
+  assert.equal(new Set(READINGS.map((r) => r.city)).size, 5);
+});
+
+test('nói đúng từng câu mẫu và câu trong bài đọc thì được 100%', () => {
+  const all = [...Object.values(WORDS).map((w) => [w.ex[0], w.word]), ...READINGS.flatMap((r) => r.text.map((t) => [t[0], null]))];
+  for (const [en, word] of all) {
+    const g = gradeSpeech(en, en.replace(/[.,!?"]/g, ''), word);
+    assert.equal(g.pct, 100, en); assert.ok(g.pass, en);
+    assert.ok(g.words.some((w) => !w.name), en);
+    if (word) assert.ok(g.words.some((w) => w.target), `${word}: ${en}`);
+  }
+});
+
+test('chấm nói: số, viết tắt, từ đồng âm, từ ghép không bị trừ oan', () => {
+  assert.equal(gradeSpeech('Your flight leaves from gate 12.', 'your flight leaves from gate twelve', 'flight').pct, 100);
+  assert.equal(gradeSpeech('The interest rate is four percent.', 'the interest rate is 4%', 'interest').pct, 100);
+  assert.equal(gradeSpeech("Let's go to the floating market.", 'let us go to the floating market', 'market').pct, 100);
+  assert.equal(gradeSpeech('Can we get the check, please?', 'can we get the cheque please', 'check').pct, 100);
+  assert.equal(gradeSpeech('How do I get to the airport?', 'how do I get to the air port', 'airport').pct, 100);
+  assert.equal(gradeSpeech('The train departs at nine.', 'the train departs at 9:00', 'depart').pct, 100);
+});
+
+test('chấm nói: sai từ cần tập thì chưa đạt; chỉ ra từ nghe nhầm và âm cuối bị thiếu', () => {
+  const a = gradeSpeech('I would like to reserve a table for two.', 'I would like to observe a table for two', 'reserve');
+  assert.ok(a.pct >= 80 && !a.pass); assert.equal(a.words.find((w) => w.target).heard, 'observe');
+  const b = gradeSpeech('Vietnam exports rice and coffee.', 'export rice and coffee', 'export').words.find((w) => w.target);
+  assert.ok(!b.ok && b.tail);
+  assert.equal(gradeSpeech('One ticket to Tokyo, please.', '', 'ticket').pct, 0);
+  assert.ok(gradeSpeech('One ticket to Tokyo, please.', 'one ticket to Kyoto please', 'ticket').pass, 'tên riêng không chấm');
+});
+
+test('mẹo phát âm theo đúng âm có trong từ', () => {
+  assert.match(soundTips('/ɪkˈspɔːrt/')[0], /âm cuối \/t\//);
+  assert.ok(soundTips('/ˈtʃeɪndʒ/').some((t) => t.includes('/tʃ/')));
+  assert.ok(!soundTips('/ˈtʃiːp/').some((t) => t.includes('/ʃ/')));
+  assert.deepEqual(soundTips(''), []);
 });

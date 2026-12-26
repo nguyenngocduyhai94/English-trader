@@ -30,6 +30,9 @@ export function freshState(name) {
     biz: {}, souvenirs: [], freezes: 0, hints: 3, read: {}, writings: [],
     lesson: null,           // bài đang học dở: { queue, idx }
     draft: null,            // câu đang viết dở ở Góc viết: { id, text }
+    speak: {},              // tập nói: id từ -> { ok: số lần đạt, last: lúc nói gần nhất, paid: ngày đã thưởng }
+    readings: {},           // bài tập đọc đã xong: id -> số câu trả lời đúng cao nhất
+    kbMic: false,           // micro trong app không chạy, nói qua bàn phím iPhone
     noHaggle: null,         // món đã mặc cả hụt trong phiên chợ này: { session, keys }
     srsFixed: true,
   };
@@ -51,6 +54,7 @@ export function reset() { localStorage.removeItem(KEY); state = null; }
 function migrate() {
   state.biz = state.biz || {}; state.souvenirs = state.souvenirs || [];
   state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {}; state.writings = state.writings || [];
+  state.speak = state.speak || {}; state.readings = state.readings || {};
   recoverLostItems();
   if (!state.srsFixed) { clampTravelBoxes(); state.srsFixed = true; }
 }
@@ -134,11 +138,14 @@ export function slip(id) {
   it.wrong++; it.box = Math.max(0, it.box - 1); it.due = Date.now();
 }
 
+// Quán cà phê chỉ ôn từ vựng. Món ăn (d:), địa danh (s:), câu gọi món (p:) chỉ luyện ở Nhà hàng và Ngắm cảnh;
+// tiến độ của chúng vẫn được lưu.
+const isVocab = (id) => !/^[dsp]:/.test(id);
 export function dueIds() {
   const now = Date.now();
-  return Object.entries(state.items).filter(([, it]) => it.due <= now).map(([id]) => id);
+  return Object.entries(state.items).filter(([id, it]) => isVocab(id) && it.due <= now).map(([id]) => id);
 }
-// Thẻ đến hạn theo thứ tự nên ôn: bài học chính trước thẻ du lịch, quá hạn lâu trước
+// Thẻ đến hạn theo thứ tự nên ôn: bài học chính trước từ vị giác, quá hạn lâu trước
 export function dueSorted() {
   const main = (id) => (/^[arw]:/.test(id) ? 0 : 1);
   return dueIds().sort((a, b) => main(a) - main(b) || state.items[a].due - state.items[b].due);

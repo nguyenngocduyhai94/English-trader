@@ -41,3 +41,100 @@ export function maskName(desc, name) {
 // ---------- IPA ----------
 // "/ɪmˈpɔːrt/ (đt) · /ˈɪm.pɔːrt/ (dt)" → "/ɪmˈpɔːrt/"
 export function firstIpa(ipa) { const m = /\/[^/]+\//.exec(ipa || ''); return m ? m[0] : ''; }
+
+// ---------- Tập nói: so câu cần nói với chữ mà máy nghe được ----------
+// Máy chỉ trả về CHỮ, không chấm được từng âm. Từ nào máy nghe ra từ khác thì báo để nói lại.
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const numWords = (n) => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''));
+const SHORT = { its: 'it is', "i'm": 'i am', "it's": 'it is', "he's": 'he is', "she's": 'she is', "that's": 'that is', "what's": 'what is', "where's": 'where is', "here's": 'here is', "let's": 'let us', "i'd": 'i would', "i'll": 'i will', "we'll": 'we will', "you're": 'you are', "we're": 'we are', "they're": 'they are', "don't": 'do not', "doesn't": 'does not', "didn't": 'did not', "isn't": 'is not', "can't": 'can not', cannot: 'can not', "couldn't": 'could not', "won't": 'will not' };
+const SAME = [['two', 'to', 'too'], ['four', 'for'], ['by', 'buy', 'bye'], ['check', 'cheque', 'czech'], ['see', 'sea'], ['here', 'hear'], ['our', 'hour'], ['right', 'write'], ['writes', 'rights'], ['there', 'their'], ['one', 'won'], ['eight', 'ate'], ['cash', 'cache'], ['week', 'weak'], ['sees', 'seas', 'seize'], ['no', 'know'], ['gate', 'gait'], ['meet', 'meat'], ['wait', 'weight'], ['buys', 'bys'], ['sale', 'sail'], ['sales', 'sails'], ['traveler', 'traveller'], ['travelers', 'travellers'], ['color', 'colour'], ['center', 'centre'], ['tenth', '10th'], ['ok', 'okay'], ['tax', 'tacks'], ['whole', 'hole'], ['made', 'maid'], ['wood', 'would']];
+const CANON = {};
+for (const g of SAME) for (const w of g) CANON[w] = g[0];
+const canon = (w) => CANON[w] || w;
+
+export function speechTokens(text) {
+  return text.toLowerCase().replace(/’/g, "'").replace(/(\d+):00/g, '$1').replace(/%/g, ' percent ')
+    .replace(/\$\s?(\d+)/g, '$1 dollars').replace(/\b\d{1,2}\b/g, (n) => numWords(+n))
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9']+/).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean)
+    .flatMap((w) => (SHORT[w] || w).split(' '));
+}
+
+// Tên riêng: máy nghe tên Việt / tên địa danh hay ra chữ lạ, nên không chấm
+const NAMES = new Set(['mai', 'nam', 'lan', "lan's", 'huy', 'hoa', 'minh', 'linh', 'phong', 'tuan', 'vy', 'kenji', 'thao', 'duc', 'khoa', 'quynh', 'bao', 'thailand', 'vietnam', 'china', 'shanghai', 'tokyo', 'bangkok', 'amsterdam', 'meiji', 'sensō', 'sensō-ji', 'jfk', 'rijksmuseum']);
+
+// Các từ hiển thị của câu, kèm cờ có chấm hay không
+function displayWords(sentence, target) {
+  const tg = target ? target.toLowerCase() : null;
+  let start = true;
+  return sentence.split(/\s+/).filter(Boolean).map((text) => {
+    const bare = text.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ''), low = bare.toLowerCase().replace(/’/g, "'");
+    const first = start || /^["“]/.test(text);
+    start = /[.!?:]["”]?$/.test(text);
+    const isTarget = !!tg && isForm(low, tg);
+    const name = !isTarget && (NAMES.has(low) || (!first && /^\p{Lu}/u.test(bare) && !/^I(['’]|$)/.test(bare)));
+    return { text, word: low, target: isTarget, name, toks: speechTokens(bare) };
+  });
+}
+// "merchants" là một dạng của "merchant", "exchanges" của "exchange"
+export function isForm(w, base) {
+  return [base, base + 's', base + 'es', base + 'd', base + 'ed', base.replace(/y$/, 'ies')].includes(w);
+}
+
+// Trả về { pct, pass, words: [{ text, word, name, target, ok, heard, tail }] }
+export const SPEAK_PASS = 80;
+export function gradeSpeech(sentence, heard, target = null) {
+  const words = displayWords(sentence, target);
+  const exp = words.flatMap((w, i) => w.toks.map((t) => ({ t, i })));
+  const known = new Set(exp.map((x) => x.t));
+  // "air port" → airport, "cash less" → cashless; ngược lại "frontdesk" → front desk
+  let got = speechTokens(heard);
+  for (let i = 0; i < got.length - 1; i++) if (known.has(got[i] + got[i + 1])) got.splice(i, 2, got[i] + got[i + 1]);
+  got = got.flatMap((g) => { if (known.has(g)) return [g]; const k = exp.findIndex((x, i) => exp[i + 1] && x.t + exp[i + 1].t === g); return k < 0 ? [g] : [exp[k].t, exp[k + 1].t]; });
+
+  // Khớp hai chuỗi theo khoảng cách chỉnh sửa
+  const n = exp.length, m = got.length, same = (i, j) => canon(exp[i].t) === canon(got[j]);
+  const D = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i ? (j ? 0 : i) : j)));
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.min(D[i - 1][j - 1] + (same(i - 1, j - 1) ? 0 : 1), D[i - 1][j] + 1, D[i][j - 1] + 1);
+  const res = exp.map(() => ({ ok: false, heard: '' }));
+  for (let i = n, j = m; i > 0;) {
+    if (j > 0 && D[i][j] === D[i - 1][j - 1] + (same(i - 1, j - 1) ? 0 : 1)) { res[i - 1] = { ok: same(i - 1, j - 1), heard: got[j - 1] }; i--; j--; }
+    else if (D[i][j] === D[i - 1][j] + 1) i--;
+    else j--;
+  }
+  const out = words.map(({ text, word, target: tg, name }, i) => {
+    const mine = res.filter((_, k) => exp[k].i === i), ok = name || mine.every((r) => r.ok);
+    const h = ok ? '' : mine.map((r) => r.heard).filter(Boolean).join(' ');
+    return { text, word, name, target: tg, ok, heard: h, tail: !!h && word !== h && word.startsWith(h) && /^(s|es|d|ed|t|k|p)$/.test(word.slice(h.length)) };
+  });
+  const scored = out.filter((w) => !w.name), pct = scored.length ? Math.round((scored.filter((w) => w.ok).length / scored.length) * 100) : 0;
+  return { pct, pass: pct >= SPEAK_PASS && out.every((w) => !w.target || w.ok), words: out };
+}
+
+// Mẹo phát âm theo IPA: những chỗ người Việt hay vấp trong từ này
+const TIPS = [
+  [/[θ]/, 'θ', 'đặt đầu lưỡi giữa hai hàm răng rồi thổi hơi, không đọc thành "th" hay "t"'],
+  [/[ð]/, 'ð', 'đặt đầu lưỡi giữa hai hàm răng và rung cổ họng, không đọc thành "d"'],
+  [/tʃ/, 'tʃ', 'chặn hơi như "t" rồi bật ra "sh", mạnh hơn "ch" tiếng Việt'],
+  [/dʒ/, 'dʒ', 'giống /tʃ/ nhưng rung cổ họng, không đọc thành "d" hay "gi"'],
+  [/(?<!t)ʃ/, 'ʃ', 'chu môi, thổi hơi dài như "suỵt", khác với /s/'],
+  [/(?<!d)ʒ/, 'ʒ', 'như /ʃ/ nhưng rung cổ họng'],
+  [/z/, 'z', 'như /s/ nhưng rung cổ họng'],
+  [/æ/, 'æ', 'mở miệng rộng sang hai bên, nằm giữa "a" và "e"'],
+  [/[ɝɚ]/, 'ɚ', 'cong lưỡi về sau khi đọc nguyên âm, giọng Mỹ nghe rõ "r"'],
+];
+export function soundTips(ipa) {
+  const s = firstIpa(ipa).replace(/[/ˈˌ.\u032c]/g, ''), out = [];
+  const end = /(?:tʃ|dʒ|[ptkbdɡfvszʃʒθðl])+$/.exec(s);
+  if (end) out.push(`Bật rõ âm cuối /${end[0]}/, đừng nuốt mất.`);
+  for (const [re, sym, how] of TIPS) if (out.length < 2 && re.test(s) && !(end && end[0].includes(sym))) out.push(`Âm /${sym}/: ${how}.`);
+  return out;
+}
+
+// ---------- Tập đọc ----------
+// Các từ giáo trình có trong một bài (vocab: danh sách từ giáo trình)
+export function readingWords(r, vocab) {
+  const ws = new Set(r.text.map((t) => t[0]).join(' ').toLowerCase().split(/[^a-z]+/));
+  return vocab.filter((v) => [...ws].some((w) => isForm(w, v)));
+}
