@@ -141,10 +141,25 @@ function partsHtml(parts) {
     `${i ? '<span class="plus">+</span>' : ''}<div class="part ${t}"><b>${esc(f)}</b><small>${esc(m)}</small></div>`).join('')}</div>`;
 }
 
+// Cầu nối từ nghĩa ghép sang nghĩa thật
+const whyHtml = (w) => (w.why ? `<div class="why"><small>Vì sao ghép lại ra nghĩa này?</small><p>${esc(w.why)}</p></div>` : '');
+
+// Mảnh có nhiều nghĩa: liệt kê từng nghĩa kèm ví dụ, rồi cách nhận ra
+function sensesHtml(a) {
+  const many = a.senses.length > 1;
+  return `<ol class="senses ${many ? '' : 'one'}">${a.senses.map((x, i) => `<li>
+      <div class="sense-m">${many ? `<i>${i + 1}</i>` : ''}<b>${esc(x.m)}</b></div>
+      ${x.ex.map(([en, vi]) => `<div class="sense-ex"><div><b>${esc(en)}</b><span>${esc(vi)}</span></div>${speakBtn(en)}</div>`).join('')}
+    </li>`).join('')}</ol>
+    ${a.tell ? `<div class="tip">💡 <b>Cách nhận ra:</b> ${esc(a.tell)}</div>` : ''}
+    ${a.warn ? `<div class="tip warn">⚠️ ${esc(a.warn)}</div>` : ''}`;
+}
+
 function wordDetail(w) {
   const lines = [];
   if (!w.memorize) {
     lines.push(`<div class="mean-flow"><div><small>Nghĩa ghép</small><b>${esc(w.literal)}</b></div><span>→</span><div class="real"><small>Nghĩa thật</small><b>${esc(w.meaning)}</b></div></div>`);
+    lines.push(whyHtml(w));
   } else {
     lines.push(`<div class="mean-flow single"><div class="real"><small>Nghĩa</small><b>${esc(w.meaning)}</b></div></div>`);
   }
@@ -170,9 +185,10 @@ function affixCard(a) {
     <div class="card big">
       <div class="badge">${a.kind === 'prefix' ? 'Tiền tố' : 'Hậu tố'}${a.pos ? ' · tạo ' + a.pos : ''}</div>
       <h1 class="word">${esc(a.form)}</h1>
-      <div class="mean-flow single"><div class="real"><small>Nghĩa</small><b>${esc(a.meaning)}</b></div></div>
+      ${a.senses.length > 1 ? `<div class="meta">Có <b>${a.senses.length} nghĩa</b>, tùy từ:</div>` : ''}
+      ${sensesHtml(a)}
       <p class="note">${esc(a.note)}</p>
-      <div class="meta"><b>Sẽ gặp trong:</b> ${a.samples.map(esc).join(', ')}</div>
+      <a class="src" href="https://www.etymonline.com/word/${a.form.split(' ')[0]}" target="_blank" rel="noopener">Nguồn: Etymonline ↗</a>
     </div>`;
 }
 
@@ -553,7 +569,7 @@ function renderReview() {
 function feedback(q, ok) {
   const it = info(q.id);
   const extra = it.type === 'word' || it.type === 'memo'
-    ? `<div><b>${esc(it.en)}</b> ${esc(it.data.ipa)} ${speakBtn(it.en)} = ${esc(it.vi)}</div>${it.data.parts ? partsHtml(it.data.parts) : ''}`
+    ? `<div><b>${esc(it.en)}</b> ${esc(it.data.ipa)} ${speakBtn(it.en)} = ${esc(it.vi)}</div>${it.data.parts ? partsHtml(it.data.parts) + whyHtml(it.data) : ''}`
     : `<div><b>${esc(it.en)}</b> ${it.type === 'dish' || it.type === 'sight' || it.type === 'taste' || it.type === 'phrase' ? speakBtn(it.en) : ''} = ${esc(it.vi)}</div>${it.type === 'dish' || it.type === 'sight' ? '' : ipaRuby(it.en)}${it.type === 'dish' ? `<div class="meta">${esc(it.data.native)}</div>` : ''}${q.kind === 'desc' ? `<div class="example"><div class="en">${esc(it.data.desc[0])} ${speakBtn(it.data.desc[0])}</div></div>${ipaRuby(it.data.desc[0])}` : ''}`;
   return `<div class="card fb ${ok ? 'ok' : 'bad'}"><div class="fb-title">${ok ? '✅ Chính xác!' : '❌ Chưa đúng'}</div>${extra}</div>`;
 }
@@ -636,7 +652,7 @@ function renderGame() {
       <div class="card q"><div class="q-label">Ghép các mảnh thành từ có nghĩa:</div><div class="q-word vi">${esc(w.meaning)}</div><div class="meta center">Gợi ý nghĩa ghép: "${esc(w.literal)}"</div></div>
       <div class="slot">${built.length ? built.map((p) => `<span class="tile in">${esc(p)}</span>`).join('') : '<span class="ph">Chạm vào các mảnh bên dưới</span>'}</div>
       ${G.result ? `<div class="card fb ${G.result === 'ok' ? 'ok' : 'bad'}"><div class="fb-title">${G.result === 'ok' ? '✅ Chuẩn!' : '❌ Đáp án đúng:'}</div>
-          <div><b>${esc(w.word)}</b> ${esc(w.ipa)} ${speakBtn(w.word)}</div>${partsHtml(w.parts)}</div>
+          <div><b>${esc(w.word)}</b> ${esc(w.ipa)} ${speakBtn(w.word)}</div>${partsHtml(w.parts)}${whyHtml(w)}</div>
         ${dock(`<button class="btn primary big" data-act="build-next">Tiếp ›</button>`)}`
       : `<div class="tiles">${G.tiles.map((p, i) => `<button class="tile ${G.chosen.includes(i) ? 'used' : ''}" data-tile="${i}" ${G.chosen.includes(i) ? 'disabled' : ''}>${esc(p)}</button>`).join('')}</div>
         ${dock(`<div class="row gap"><button class="btn" data-act="build-clear">Xóa</button><button class="btn primary" data-act="build-check" ${built.length ? '' : 'disabled'}>Kiểm tra</button></div>`)}`}
@@ -874,7 +890,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.9.1 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.10 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 

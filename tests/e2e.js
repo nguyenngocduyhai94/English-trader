@@ -363,6 +363,20 @@ await step('tập dịch: mất mạng vẫn chấm được; LanguageTool trả
   assert.ok(!(await p.locator('main').innerText()).includes('Đang nhờ'));
 });
 
+await step('giải thích: thẻ in-/im- có đủ hai nghĩa; từ ghép có phần vì sao ở bài học, ôn tập, ghép mảnh', async () => {
+  const at = CURRICULUM.indexOf('a:im-');
+  const mk = (n) => old({ cursor: n, items: Object.fromEntries(CURRICULUM.slice(0, n).map((id) => [id, { box: 2, due: Date.now() - 1000, right: 2, wrong: 0, added: Date.now() - 5 * DAY }])) });
+  const p = await open(mk(at)); await go(p, 'lesson');
+  assert.deepEqual(await p.locator('.sense-m b').allInnerTexts(), ['vào trong', 'không']);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await card(p); await card(p); // im-, port
+  await p.locator('[data-guess]').first().click(); await p.locator('[data-act=reveal]').click();
+  assert.match(await p.locator('.why').innerText(), /nhập khẩu/);
+  const g = await open(mk(at)); await go(g, 'games'); await g.locator('[data-game=build]').click();
+  await g.locator('[data-tile]').first().click(); await g.locator('[data-act=build-check]').click();
+  assert.ok(await g.locator('.fb .why').isVisible());
+});
+
 await step('chạy được khi mất mạng', async () => {
   const p = await open(old());
   // app chỉ tự đăng ký khi chạy https, ở đây đăng ký hộ
