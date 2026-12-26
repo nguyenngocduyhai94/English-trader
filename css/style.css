@@ -288,3 +288,14 @@ h3.sec { margin: 16px 4px 8px; font-size: 16px; }
 .game .bar { display: block; height: 6px; margin-top: 8px; }
 .passage { margin: 8px 0; font-size: 17px; line-height: 1.7; color: var(--sub-d); }
 mark.cur { background: var(--green-l); color: var(--text); font-weight: 600; border-radius: 4px; padding: 2px 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* Ngữ pháp */
+.forms { display: grid; }
+.forms > div { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.forms > div:first-child { border-top: 0; padding-top: 0; }
+.forms small { font-size: 13px; } .forms span { color: var(--green-t); }
+.slip + .slip { border-top: 1px solid var(--line); padding-top: 12px; }
+.slip s { color: var(--sub-d); } .slip p { margin-top: 4px; }
+.blank { display: inline-block; width: 64px; height: 1em; border-bottom: 3px solid var(--green); margin: 0 4px; vertical-align: -2px; }
+input.gminput { width: 100%; min-height: 56px; font: inherit; font-size: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--text); }
+input.gminput:focus { outline: 2px solid var(--green); border-color: var(--green); }

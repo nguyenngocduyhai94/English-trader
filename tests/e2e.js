@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { CURRICULUM, WORDS } from '../js/data.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems, passageItems } from '../js/translate.js';
+import { getLesson, lessonQs, answerOf } from '../js/grammar-logic.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', svg: 'image/svg+xml' };
@@ -332,6 +333,30 @@ await step('tập dịch: mất mạng vẫn chấm được; LanguageTool trả
   await p.fill('#trtext', 'Where is'); await p.waitForTimeout(600); assert.equal(await p.inputValue('#trtext'), 'Where is');
   await p.context().setOffline(true); await p.locator('[data-act=tr-check]').click(); await p.locator('.fb.bad').waitFor();
   assert.ok(!(await p.locator('main').innerText()).includes('Đang nhờ'));
+});
+
+await step('ngữ pháp: học bài, sai được giải thích và hỏi lại, thưởng một lần, qua bài', async () => {
+  const p = await open(old()); await shot(p, 'home');
+  await go(p, 'grammar'); await shot(p, 'grammar'); assert.equal(await p.locator('[data-act=gm-mix]').count(), 0);
+  await p.locator('.btn[data-gram=be]').click(); await shot(p, 'gram-lesson'); await p.locator('[data-act=gm-go]').click();
+  const qs = lessonQs(getLesson('be'));
+  const answer = async (q, given) => {
+    if (q.kind === 'pick') return p.locator('.opt', { hasText: new RegExp(`^${given ?? q.answer}$`) }).click();
+    if (q.kind === 'order') for (const w of q.text.split(' ')) await p.locator('.tile:not(.used):not(.in)', { hasText: new RegExp(`^${w.replace('?', '\\?')}$`) }).first().click();
+    else await p.fill('#gmtext', given ?? (q.kind === 'type' ? q.answers[0] : answerOf(q)));
+    return p.locator('[data-act=gm-check]').click();
+  };
+  const next = () => p.locator('[data-act=gm-next]').click();
+  await answer(qs[0], 'are'); await p.locator('.fb.bad', { hasText: 'chỉ là một phòng' }).waitFor(); await shot(p, 'gram-pick'); await next();
+  for (const q of qs.slice(1, 7)) { if (q.kind === 'order' || q.id === 'be.4') await shot(p, `gram-${q.kind}`); await answer(q); await p.locator('.fb.ok').waitFor(); await next(); }
+  assert.equal(await p.inputValue('#gmtext'), qs[7].text); await answer(qs[7], qs[7].text); await p.locator('.fb.bad', { hasText: 'Thiếu "is"' }).waitFor(); await shot(p, 'gram-fix'); await next();
+  await answer(qs[8], 'This hotel is not pricey'); await shot(p, 'gram-maybe'); await p.locator('[data-act=gm-mine]').click();
+  assert.match(await p.locator('.count').innerText(), /Làm lại câu sai · còn 2/);
+  await answer(qs[0]); await next(); await answer(qs[7]); await next();
+  await p.locator('h2', { hasText: 'Đúng ngay 7/9' }).waitFor(); await shot(p, 'gram-end');
+  const s = await saved(p); assert.equal(s.coins, 1021); assert.equal(s.gram.done.be.best, 7);
+  await p.reload(); await go(p, 'grammar'); assert.match(await p.locator('.btn.primary[data-gram]').getAttribute('data-gram'), /pres/);
+  await p.locator('[data-act=gm-mix]').click(); assert.match(await p.locator('.count').innerText(), /Câu 1\/9 · am/);
 });
 
 await step('chạy được khi mất mạng', async () => {
