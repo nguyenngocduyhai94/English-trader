@@ -1616,6 +1616,8 @@ async function transCheck() {
 
 // Có lỗi gần như chắc chắn (app thấy hoặc LanguageTool thấy) thì khuyên dịch lại, còn không thì để người học tự nhận
 const transSlips = (T) => T.res.status === 'diff' && !T.res.far && (T.res.slips > 0 || (Array.isArray(T.lt) && T.lt.length > 0));
+// Câu chấm ra lệch quá xa thì cũng gợi ý dịch lại trước (vẫn cho tự nhận là đúng ý)
+const transRedo = (T, q) => transSlips(T) || !!T.res.far || !!T.res.negated || (T.res.missing || []).length > q.keys.length / 2;
 const transModel = (q, dir) => (dir === 've' ? q.en : q.vi);
 function transResult(T, q) {
   const R = T.res, ve = T.dir === 've', text = T.text.trim();
@@ -1671,7 +1673,7 @@ function renderTrans() {
   const body = R
     ? `${transResult(T, q)}
       ${R.status === 'diff' ? '<button class="link-btn mid" data-act="tr-next">Chưa đúng, để lần sau</button>' : ''}
-      ${dock(`<div class="row gap"><button class="btn ${transSlips(T) ? 'primary' : ''}" data-act="tr-again">${R.status === 'shown' ? 'Tự dịch lại' : 'Dịch lại'}</button>${R.status === 'diff' ? `<button class="btn ${transSlips(T) ? '' : 'primary'}" data-act="tr-mine">Vẫn đúng ý ›</button>` : '<button class="btn primary" data-act="tr-next">Tiếp ›</button>'}</div>`)}`
+      ${dock(`<div class="row gap"><button class="btn ${transRedo(T, q) ? 'primary' : ''}" data-act="tr-again">${R.status === 'shown' ? 'Tự dịch lại' : 'Dịch lại'}</button>${R.status === 'diff' ? `<button class="btn ${transRedo(T, q) ? '' : 'primary'}" data-act="tr-mine">Vẫn đúng ý ›</button>` : '<button class="btn primary" data-act="tr-next">Tiếp ›</button>'}</div>`)}`
     : `<textarea id="trtext" class="code wbox" rows="3" aria-label="Bản dịch của bạn" ${ve ? 'lang="en-US" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Gõ câu tiếng Anh"' : 'lang="vi" autocapitalize="sentences" placeholder="Gõ câu tiếng Việt"'}>${esc(T.text)}</textarea>
       ${T.hint ? `<div class="tip">${q.keys.map((k) => `<div><b>${esc(k.en)}</b>: ${esc(k.vi[0])}</div>`).join('')}</div>` : ''}
       <div class="row">${T.hint ? '<span></span>' : '<button class="link-btn" data-act="tr-hint">💡 Gợi ý từ</button>'}<button class="link-btn" data-act="tr-model">Chịu, xem bản mẫu</button></div>
@@ -1916,6 +1918,8 @@ document.addEventListener('click', (e) => {
   const d = t.dataset;
 
   if (d.say || d.saySlow) {
+    // đang nghe mà phát câu mẫu thì micro thu luôn giọng máy rồi chấm nhầm là người học nói
+    if (screen === 'speak' && ctx.on) { toast('Máy đang nghe bạn. Nói xong rồi hãy bấm nghe mẫu nhé'); return; }
     speak(d.say || d.saySlow, !d.say);
     if (ctx.playing) { ctx.playing = false; render(); }
     return;

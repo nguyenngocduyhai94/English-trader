@@ -193,6 +193,8 @@ export function gradeVi(item, text) {
   const missing = item.keys.filter((k) => !k.vi.some((v) => t.includes(norm(v))));
   // câu gốc khẳng định mà bản dịch có "không, chưa, chẳng" (trừ chữ hỏi ở cuối câu) thì có thể bị ngược nghĩa
   const denies = (s) => / (không|chưa|chẳng|đừng) /.test(' ' + s.toLowerCase().normalize('NFC').replace(/[^\p{L}\d]+/gu, ' ').trim().replace(/ (không|chưa)$/, '') + ' ');
-  const negated = !denies(item.vi) && (noMarks ? / (khong|chua) /.test(t.replace(/ (khong|chua) $/, ' ')) : denies(text));
+  // gõ không dấu thì "chùa" cũng thành "chua": bản mẫu có sẵn chữ đó thì không xét
+  const plainNo = (s) => / (khong|chua) /.test(plain(viNorm(s)).replace(/ (khong|chua) $/, ' '));
+  const negated = !denies(item.vi) && (noMarks ? plainNo(text) && !plainNo(item.vi) : denies(text));
   return { status: missing.length || negated ? 'diff' : 'match', missing, negated };
 }

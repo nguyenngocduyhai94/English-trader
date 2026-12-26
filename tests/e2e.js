@@ -355,6 +355,20 @@ await step('tập dịch: đoạn Anh → Việt, bỏ dở rồi làm tiếp, t
   assert.ok((await p.locator('main').innerText()).includes(`Bạn: ${items[0].vi}`)); assert.equal((await saved(p)).coins, 1012);
 });
 
+await step('tập nói: đang nghe thì không phát câu mẫu (micro sẽ thu giọng máy)', async () => {
+  const p = await open(old()); await fakeMic(p); await p.addInitScript(() => { window.said = []; SpeechSynthesis.prototype.speak = (u) => { window.said.push(u.text); }; });
+  await p.reload(); await go(p, 'speak'); const said = () => p.evaluate(() => window.said.length);
+  await p.locator('.listen-big [data-say]').click(); assert.equal(await said(), 1);
+  await p.evaluate(() => { window.say = { hang: true }; }); await p.locator('[data-act=sp-listen]').click();
+  await p.locator('.listen-big [data-say]').click(); assert.equal(await said(), 1);
+});
+await step('tập dịch: câu lệch quá xa thì gợi ý dịch lại trước', async () => {
+  for (const [dir, text] of [['ve', 'My cat go school yesterday and very happy'], ['ev', 'tôi không biết']]) {
+    const p = await open(old({ transDir: dir })); await lt(p, [], []);
+    await go(p, 'translate'); await p.locator('[data-trlevel="1"]').click(); await p.fill('#trtext', text); await p.locator('[data-act=tr-check]').click();
+    await p.locator('.fb').waitFor(); assert.match(await p.locator('.dock .primary').innerText(), /Dịch lại/, dir);
+  }
+});
 await step('tập dịch: mất mạng vẫn chấm được; LanguageTool trả lời trễ không lẫn sang câu sau', async () => {
   const p = await open(old()); await p.context().route('**/v2/check', async (r) => { await new Promise((z) => setTimeout(z, 400)); await r.abort(); });
   await go(p, 'translate'); await p.locator('[data-trlevel="1"]').click();
