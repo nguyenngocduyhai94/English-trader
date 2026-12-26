@@ -1,6 +1,6 @@
 // Service worker: lưu app vào máy để mở nhanh và dùng được khi mất mạng.
 // Mỗi lần cập nhật app, tăng VERSION để máy tải bản mới.
-const VERSION = 'v1.9.0';
+const VERSION = 'v1.9.1';
 const CACHE = `english-trader-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
