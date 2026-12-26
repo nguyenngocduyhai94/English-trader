@@ -23,6 +23,8 @@ Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài 
 - `js/translate.js` — chấm bản dịch và giải thích chỗ khác nhau.
 - `js/grammar.js` — bài học và câu luyện ngữ pháp.
 - `js/grammar-logic.js` — chấm câu ngữ pháp, chọn câu ôn trộn.
+- `js/ielts.js` — đề Đọc và Nghe theo topic IELTS (tự soạn, không chép đề thật).
+- `js/ielts-logic.js` — chấm đề, xáo đáp án, gợi ý đề kế tiếp.
 - `tools/make-ipa.mjs` — bổ sung IPA vào `js/ipa.js` khi thêm câu mẫu, bài đọc, bài dịch hoặc bài ngữ pháp mới.
 - `js/app.js` — giao diện.
 - `sw.js` — chạy offline. Tăng `VERSION` mỗi lần cập nhật.

@@ -2,7 +2,9 @@
 // Giai đoạn sau: chấm phát âm từng âm qua Azure Speech (cần key của Hải).
 
 let voice = null;
+let voice2 = null; // giọng nam cho bài nghe hai người, máy không có thì hạ giọng nữ xuống
 let timer = 0;
+let run = 0;       // số hiệu lượt đọc nhiều câu, đổi số là lượt cũ dừng
 
 function pickVoice() {
   if (!('speechSynthesis' in window)) return null;
@@ -14,17 +16,22 @@ function pickVoice() {
   }
   return voices[0] || null;
 }
+function pickSecond() {
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang && v.lang.replace('_', '-').startsWith('en-US') && v !== voice);
+  return ['Evan', 'Nathan', 'Tom', 'Alex', 'Aaron'].map((n) => voices.find((v) => v.name.includes(n))).find(Boolean) || null;
+}
+const loadVoices = () => { voice = pickVoice(); voice2 = pickSecond(); };
 
 if ('speechSynthesis' in window) {
-  voice = pickVoice();
-  speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); };
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
 }
 
 export function canSpeak() { return 'speechSynthesis' in window; }
 
 // Đang đọc thì dừng. Không gọi cancel() thừa, vì Safari có thể nuốt luôn câu đọc kế tiếp.
 export function stopSpeak() {
-  clearTimeout(timer);
+  clearTimeout(timer); run++;
   if (canSpeak() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
 }
 // Đọc sau một chút, bỏ nếu người dùng đã chuyển sang chỗ khác
@@ -39,6 +46,26 @@ export function speak(text, slow = false, onEnd = null) {
   u.rate = slow ? 0.6 : 0.9;
   if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
   speechSynthesis.speak(u);
+}
+
+// Đọc lần lượt từng lời thoại [{ who: 'W' | 'M', en }] từ câu thứ from. onLine(i) trước mỗi câu, onEnd() khi đọc hết.
+// Đọc từng câu một vì Safari hay bỏ dở một đoạn dài. stopSpeak() hoặc speak() là dừng, không gọi onEnd.
+let lineNow = null; // giữ tham chiếu, nếu không Safari có thể dọn mất và không báo đọc xong
+export function speakLines(lines, from, onLine, onEnd) {
+  if (!canSpeak()) return;
+  stopSpeak();
+  const me = run;
+  const next = (i) => {
+    if (me !== run) return;
+    if (i >= lines.length) { onEnd(); return; }
+    onLine(i);
+    const u = lineNow = new SpeechSynthesisUtterance(lines[i].en), male = lines[i].who === 'M';
+    u.lang = 'en-US'; u.rate = 0.9;
+    if (male && voice2) u.voice = voice2; else { if (voice) u.voice = voice; if (male) u.pitch = 0.6; }
+    u.onend = u.onerror = () => { if (me === run && lineNow === u) timer = setTimeout(() => next(i + 1), 350); };
+    speechSynthesis.speak(u);
+  };
+  next(from);
 }
 
 // ---------- Nghe người học nói ----------

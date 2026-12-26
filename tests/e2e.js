@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { CURRICULUM, WORDS } from '../js/data.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems, passageItems } from '../js/translate.js';
+import { getPart } from '../js/ielts-logic.js';
 import { getLesson, lessonQs, answerOf } from '../js/grammar-logic.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -414,6 +415,77 @@ await step('ngữ pháp: học bài, sai được giải thích và hỏi lại,
   const s = await saved(p); assert.equal(s.coins, 1021); assert.equal(s.gram.done.be.best, 7);
   await p.reload(); await go(p, 'grammar'); assert.match(await p.locator('.btn.primary[data-gram]').getAttribute('data-gram'), /pres/);
   await p.locator('[data-act=gm-mix]').click(); assert.match(await p.locator('.count').innerText(), /Câu 1\/9 · am/);
+});
+
+// Giọng đọc giả: đọc xong ngay, ghi lại câu đã đọc
+const fakeVoice = () => {
+  window.said = [];
+  const synth = { speaking: false, pending: false, getVoices: () => [{ name: 'Samantha', lang: 'en-US' }], cancel() { this.speaking = false; const u = this.u; this.u = null; u?.onerror?.({ error: 'canceled' }); },
+    speak(u) { this.u = u; this.speaking = true; window.said.push([u.text, u.pitch]); setTimeout(() => { if (this.u !== u) return; this.u = null; this.speaking = false; u.onend?.(); }, 30); } };
+  Object.defineProperty(window, 'speechSynthesis', { value: synth });
+  window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.pitch = 1; } };
+};
+async function answerExam(p, part, over = {}) {
+  for (const q of part.qs) {
+    const v = q.n in over ? over[q.n] : q.answer;
+    if (v === null) continue;
+    if (q.kind === 'gap') await p.fill(`[data-exin="${q.n}"]`, v);
+    else if (q.kind === 'head') await p.selectOption(`[data-exin="${q.n}"]`, v);
+    else await p.locator(`[data-exans="${q.n}:${v}"]`).click();
+  }
+}
+const noOverflow = async (p) => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+
+await step('phòng thi: bài đọc, thoát ra làm nốt, chấm điểm, giải thích từng câu, thưởng không lặp', async () => {
+  const P = getPart('travel.r'), p = await open(old());
+  await go(p, 'exams'); await noOverflow(p); await shot(p, 'exams');
+  await p.locator('.btn.primary[data-exam="travel.r"]').click(); await shot(p, 'exam-text');
+  await p.locator('.dock [data-extab=q]').click();
+  assert.equal(await p.evaluate(() => scrollY), 0); await noOverflow(p);
+  await answerExam(p, P, { 1: 'T', 4: 'lugage', 5: null }); // sai câu 2, sai chính tả câu 5, bỏ câu 6
+  await shot(p, 'exam-q');
+  assert.match(await p.locator('.ex-seg .on').innerText(), /5\/6/);
+  await p.reload(); await go(p, 'exams'); await p.locator('.btn.primary[data-exam="travel.r"]').click(); await p.locator('.dock [data-extab=q]').click();
+  assert.equal(await p.inputValue('[data-exin="4"]'), 'lugage'); assert.equal(await p.locator('.opt.picked').count(), 3);
+  await p.locator('[data-act=ex-submit]').click(); await p.locator('.toast', { hasText: 'Còn 1 câu' }).waitFor(); assert.equal(await p.locator('.ex-res').count(), 0);
+  await p.locator('[data-act=ex-submit]').click();
+  await p.locator('h2', { hasText: '3/6 câu đúng · 50%' }).waitFor(); assert.equal(await p.locator('.ex-res .why').count(), 6);
+  await noOverflow(p); await shot(p, 'exam-result');
+  await p.locator('[data-exfilter=wrong]').click(); assert.equal(await p.locator('.ex-res').count(), 3);
+  assert.match(await p.locator('.ex-res', { hasText: 'Câu 5' }).innerText(), /Sai chính tả/); await shot(p, 'exam-wrong');
+  let s = await saved(p); assert.equal(s.coins, 1015); assert.deepEqual(s.exam.draft, {});
+  await p.locator('.dock [data-exam="travel.r"]').click(); await p.locator('.dock [data-extab=q]').click();
+  await answerExam(p, P); await p.locator('[data-act=ex-submit]').click(); await p.locator('h2', { hasText: '6/6' }).waitFor();
+  s = await saved(p); assert.equal(s.coins, 1030); assert.equal(s.exam.done['travel.r'].best, 6);
+  assert.equal(await p.locator('.dock .primary').getAttribute('data-exam'), 'travel.l');
+});
+
+await step('phòng thi: bài nghe đọc đủ câu, dừng và nghe tiếp, vừa nghe vừa trả lời', async () => {
+  const P = getPart('travel.l'), p = await open(null); await p.context().addInitScript(fakeVoice);
+  await p.evaluate(([k, s]) => localStorage.setItem(k, s), [KEY, JSON.stringify(old())]); await p.reload();
+  await go(p, 'exams'); await p.locator('[data-exam="travel.l"]').click(); await shot(p, 'exam-listen');
+  assert.ok(!(await p.locator('main').innerText()).includes('River Hotel')); // không lộ lời thoại trước khi nộp
+  await p.locator('[data-act=ex-play]').click(); await p.fill('[data-exin="0"]', 'double');
+  await p.waitForFunction(() => window.said.length >= 3); await p.locator('[data-act=ex-stop]').click();
+  const n = await p.evaluate(() => window.said.length); await p.waitForTimeout(600); assert.equal(await p.evaluate(() => window.said.length), n);
+  assert.equal(await p.inputValue('[data-exin="0"]'), 'double');
+  await p.locator('[data-act=ex-resume]').click(); await p.locator('[data-exans]').first().click();
+  await p.locator('[data-act=ex-play]').waitFor({ timeout: 15000 });
+  const said = await p.evaluate(() => window.said); assert.deepEqual([...new Set(said.map((x) => x[0]))], P.sents.map((x) => x.en)); assert.equal(said.length, P.sents.length + 1);
+  assert.notEqual(said[0][1], said[1][1]); // hai người nói hai giọng
+  await answerExam(p, P); await p.locator('[data-act=ex-submit]').click(); await p.locator('h2', { hasText: '6/6' }).waitFor();
+  assert.match(await p.locator('main').innerText(), /Nghe 1 lần/);
+  await p.locator('[data-act=ex-text]').click(); assert.equal(await p.locator('.card.big .example').count(), P.sents.length);
+});
+
+await step('phòng thi: mức 3 có ghép tiêu đề, không tràn ngang trên iPhone nhỏ', async () => {
+  const P = getPart('education.r'), p = await open(old(), { viewport: { width: 375, height: 667 } });
+  await go(p, 'exams'); await p.locator('[data-exam="education.r"]').click(); await noOverflow(p);
+  await p.evaluate(() => scrollTo(0, 400)); await p.locator('.dock [data-extab=q]').click(); await noOverflow(p); await shot(p, 'exam-head');
+  await answerExam(p, P); const y = await p.evaluate(() => scrollY); assert.ok(y > 500);
+  await p.locator('.dock [data-extab=text]').click(); assert.ok(await p.evaluate(() => scrollY) >= 300);
+  await p.locator('.dock [data-extab=q]').click(); assert.ok(Math.abs(await p.evaluate(() => scrollY) - y) < 5); await shot(p, 'exam-sticky');
+  await p.locator('[data-act=ex-submit]').click(); await p.locator('h2', { hasText: '13/13' }).waitFor(); await noOverflow(p);
 });
 
 await step('chạy được khi mất mạng', async () => {

@@ -8,14 +8,16 @@ import { LEVELS } from './translations.js';
 import { levelItems, passageItems, getLevel, gradeEn, gradeVi } from './translate.js';
 import { STAGES } from './grammar.js';
 import { LESSONS, getLesson, lessonQs, getQ, typedText, gradeGram, mixIds, GRAM_PASS } from './grammar-logic.js';
+import { EXAMS, EXAM_LEVELS } from './ielts.js';
+import { getPart, gradeExam, seeded, examPassed, nextPart, EXAM_PASS, PARTS, TF, letter } from './ielts-logic.js';
 import * as S from './store.js';
 import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, SPEAK_PASS, soundTips, readingWords, isForm, VI_MARKS, spellWhy } from './logic.js';
-import { speak, speakSoon, stopSpeak, canSpeak, canListen, listen, finishListen, stopListen } from './speech.js';
+import { speak, speakLines, speakSoon, stopSpeak, canSpeak, canListen, listen, finishListen, stopListen } from './speech.js';
 
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading', 'trans', 'gram']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading', 'trans', 'gram', 'exam']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -103,6 +105,7 @@ setInterval(() => {
   if (!s || document.visibilityState !== 'visible' || !ACTIVE_SCREENS.has(screen)) return;
   S.rollDay();
   s.daily.seconds++;
+  if (screen === 'exam') examTick();
   if (s.daily.seconds % 10 === 0) { S.save(); checkMission(); }
   const bar = document.getElementById('timebar');
   if (bar) bar.style.width = Math.min(100, (s.daily.seconds / DAILY_SECONDS) * 100) + '%';
@@ -367,6 +370,7 @@ function renderHome() {
     { go: 'speak', icon: '🛂', name: 'Hải quan', sub: 'Tập nói bằng từ đã học' },
     { go: 'library', icon: '📚', name: 'Thư viện', sub: 'Tập đọc bằng từ đã học' },
     { go: 'translate', icon: '🔁', name: 'Phòng dịch', sub: 'Dịch câu, đoạn theo level' },
+    { go: 'exams', icon: '📝', name: 'Phòng thi', sub: 'Luyện đề IELTS, có giải thích' },
     { go: 'food', icon: '🍜', name: 'Nhà hàng', sub: 'Món đặc sản & cách gọi món' },
     { go: 'sights', icon: '📸', name: 'Ngắm cảnh', sub: 'Địa danh nổi tiếng' },
     { go: 'market', icon: '🛒', name: 'Chợ', sub: 'Mua rẻ, bán đắt' },
@@ -1814,6 +1818,166 @@ function renderGram() {
   </main>`;
 }
 
+// ================= Phòng thi (luyện đề IELTS) =================
+const EXAM_COINS = 5; // mỗi câu đúng hơn lần tốt nhất trước đó
+const EXAM_KIND = {
+  head: ['Ghép tiêu đề', 'Chọn tiêu đề hợp nhất cho mỗi đoạn. Có tiêu đề thừa.'],
+  tf: ['TRUE / FALSE / NOT GIVEN', 'TRUE: bài nói đúng như vậy. FALSE: bài nói ngược lại. NOT GIVEN: bài không nhắc tới.'],
+  gap: ['Điền từ', 'NO MORE THAN ONE WORD AND/OR A NUMBER: chỉ điền một từ và/hoặc một con số.'],
+  mc: ['Chọn đáp án', 'Chọn A, B hoặc C.'],
+};
+const PART_NAME = { r: ['📖', 'Đọc'], l: ['🎧', 'Nghe'] };
+const clock = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+const partTitle = (P) => `${PART_NAME[P.kind][1]} · ${esc(P.e.vi)}`;
+
+function renderExams() {
+  const s = st(), done = s.exam.done, next = nextPart(done), P = next && getPart(next), passed = PARTS.filter((id) => examPassed(done[id])).length;
+  const link = (url, text) => `<li><a href="${url}" target="_blank" rel="noopener">${text}</a></li>`;
+  return `${header()}${backbar('Phòng thi · Luyện đề IELTS')}<main class="page">
+    <div class="card big">
+      <div class="row"><h3>${P ? `${P.e.icon} ${passed ? 'Làm tiếp' : 'Bắt đầu từ đây'}: ${partTitle(P)}` : '🎓 Đã đạt tất cả các đề!'}</h3><small>${passed}/${PARTS.length} phần</small></div>
+      <div class="bar"><i style="width:${(passed / PARTS.length) * 100}%"></i></div>
+      <p class="note">Mỗi topic có một bài Đọc và một bài Nghe. Nộp bài xong được chấm điểm và giải thích từng câu. Đúng từ 70% là đạt.</p>
+      ${P ? `<button class="btn primary" data-exam="${next}">${s.exam.draft[next] ? 'Làm nốt bài dở ›' : 'Làm bài này ›'}</button>` : ''}
+    </div>
+    ${EXAM_LEVELS.map((L) => `<h3 class="section-title">Mức ${L.n} · ${L.name} <small>${L.sub}</small></h3><div class="list">${EXAMS.filter((e) => e.level === L.n).map((e) => `
+      <div class="card exam"><div class="gname"><span class="icon">${e.icon}</span><div><b>${esc(e.vi)}</b><small>${esc(e.topic)}</small></div></div>
+        <div class="row gap">${['r', 'l'].map((k) => {
+          const id = `${e.id}.${k}`, log = done[id];
+          return `<button class="btn small" data-exam="${id}">${PART_NAME[k][0]} ${PART_NAME[k][1]}<small>${s.exam.draft[id] ? '✏️ Đang làm dở' : log ? `${examPassed(log) ? '✅ ' : ''}${log.best}/${log.total} câu` : `${getPart(id).qs.length} câu`}</small></button>`;
+        }).join('')}</div></div>`).join('')}</div>`).join('')}
+    <div class="card"><h3>Khi nào làm được đề thật?</h3>
+      <p class="note">Đề thật có 40 câu mỗi phần Nghe và Đọc. Trung bình band 5 cần đúng khoảng 16/40 câu Nghe, và 15/40 câu Đọc Academic hoặc 23/40 câu Đọc General Training. Khi các đề mức 3 ở đây đều đạt, hãy thử đề mẫu miễn phí của đơn vị tổ chức thi:</p>
+      <ul class="links">${link('https://takeielts.britishcouncil.org/prepare/free-practice-tests', 'British Council: đề luyện miễn phí, có đáp án')}${link('https://ielts.org/take-a-test/preparation-resources/sample-test-questions/general-training-test', 'IELTS.org: câu hỏi mẫu, có đáp án')}</ul>
+      <p class="meta">Số câu theo <a href="https://ielts.org/organisations/ielts-for-organisations/ielts-scoring-in-detail" target="_blank" rel="noopener">ielts.org</a>, mỗi đề chênh nhau chút ít. Đề trong app do mình tự soạn theo dạng câu hỏi IELTS, ngắn hơn đề thật nên không quy ra band.</p></div>
+  </main>`;
+}
+
+function startExam(id) {
+  stopSpeak(); stopListen();
+  const s = st(), d = s.exam.draft[id];
+  screen = 'exam'; sheet = null;
+  ctx = { ex: true, id, ans: { ...d?.ans }, secs: d?.secs || 0, plays: d?.plays || 0, seed: d?.seed ?? (s.exam.done[id]?.n || 0), tab: 'text', pos: {}, line: 0, playing: false, res: null };
+  renderTop();
+}
+function examSave() {
+  const T = ctx;
+  st().exam.draft[T.id] = { ans: T.ans, secs: T.secs, plays: T.plays, seed: T.seed }; S.save();
+}
+const examCount = (T) => Object.values(T.ans).filter((x) => String(x).trim()).length;
+function examSet(n, v) { if (!ctx.ex || ctx.res) return; ctx.ans[n] = v; ctx.warned = false; examSave(); }
+function examTick() {
+  const T = ctx;
+  if (!T.ex || T.res) return;
+  T.secs++;
+  if (T.secs % 10 === 0 && examCount(T)) examSave();
+  const el = document.getElementById('extime'); if (el) el.textContent = clock(T.secs);
+}
+// Hai thẻ Bài đọc / Câu hỏi: nhớ chỗ đang cuộn của từng thẻ
+function examTab(tab) {
+  const T = ctx; if (T.tab === tab) return;
+  T.pos[T.tab] = window.scrollY; T.tab = tab; render(); window.scrollTo(0, T.pos[tab] || 0);
+}
+function examPlay(from) {
+  const T = ctx, P = getPart(T.id), same = () => ctx === T;
+  if (!from && !T.res) { T.plays++; examSave(); }
+  T.playing = true; T.line = from;
+  speakLines(P.sents, from,
+    (i) => { if (!same()) return; T.line = i; const el = document.getElementById('exline'); if (el) el.textContent = `Đang đọc câu ${i + 1}/${P.sents.length}`; },
+    () => { if (same()) { T.playing = false; T.line = 0; render(); } });
+  render();
+}
+function examSubmit() {
+  const T = ctx, P = getPart(T.id), left = P.qs.length - examCount(T), s = st();
+  if (T.res) return;
+  if (left && !T.warned) { T.warned = true; toast(`Còn ${left} câu chưa trả lời. Bấm Nộp bài lần nữa nếu vẫn muốn nộp`, 3500); return; }
+  T.res = gradeExam(P, T.ans);
+  const old = s.exam.done[T.id], best = Math.max(T.res.right, old?.best || 0);
+  T.coins = Math.max(0, T.res.right - (old?.best || 0)) * EXAM_COINS; s.coins += T.coins; T.old = old;
+  s.exam.done[T.id] = { best, right: T.res.right, total: T.res.total, n: (old?.n || 0) + 1, last: Date.now() };
+  delete s.exam.draft[T.id];
+  document.getElementById('toasts').replaceChildren(); // lời nhắc câu bỏ trống không che kết quả
+  T.playing = false; S.save(); checkMission(); renderTop();
+}
+
+const paraHtml = (P, body) => P.p.text.map((para, i) => { const from = P.p.text.slice(0, i).flat().length; return body(para.map((_, k) => P.sents[from + k]), i); }).join('');
+function examQuestions(T, P) {
+  let last = null;
+  return P.qs.map((q) => {
+    const top = q.kind !== last ? `<div class="ex-group"><b>${EXAM_KIND[q.kind][0]}</b><small>${EXAM_KIND[q.kind][1]}</small></div>` : '', a = T.ans[q.n] ?? '';
+    last = q.kind;
+    let body;
+    if (q.kind === 'gap') {
+      const [x, y] = q.text.split('___');
+      body = `<div class="ex-q">${q.n + 1}. ${esc(x)}<span class="blank"></span>${esc(y)}</div><input class="code gminput" data-exin="${q.n}" value="${esc(a)}" lang="en-US" autocorrect="off" autocapitalize="none" spellcheck="false" autocomplete="off" aria-label="Câu ${q.n + 1}" placeholder="Từ cần điền">`;
+    } else if (q.kind === 'head') {
+      body = `<label class="ex-q" for="exh${q.n}">${q.n + 1}. ${q.text}</label><select id="exh${q.n}" class="gminput" data-exin="${q.n}"><option value="">Chọn tiêu đề</option>${seeded(P.heads, `${P.id}.h.${T.seed}`).map((h) => `<option ${h === a ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>`;
+    } else {
+      const opts = q.kind === 'tf' ? Object.entries(TF) : seeded(q.opts, `${P.id}.${q.n}.${T.seed}`).map((o, i) => [o, `${letter(i)}. ${o}`]);
+      body = `<div class="ex-q">${q.n + 1}. ${esc(q.text)}</div><div class="${q.kind === 'tf' ? 'ex-tf' : 'opts'}">${opts.map(([v, t]) => `<button class="opt ${a === v ? 'picked' : ''}" aria-pressed="${a === v}" data-exans="${q.n}:${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
+    }
+    return `${top}<div class="card ex-card">${body}</div>`;
+  }).join('');
+}
+
+function examReview(T, P) {
+  const R = T.res, ok = R.right >= R.total * EXAM_PASS, next = nextPart(st().exam.done), wrong = R.total - R.right;
+  const say = (q, v) => (!v ? 'Bỏ trống' : q.kind === 'tf' ? TF[v] : v);
+  const items = P.qs.filter((q) => !T.onlyWrong || !R.res[q.n].ok).map((q) => {
+    const r = R.res[q.n], [x, y] = q.text.split('___');
+    const ask = q.kind === 'gap' ? `${esc(x)}<b class="hl">${esc(q.answer)}</b>${esc(y)}` : esc(q.text);
+    const others = q.kind === 'mc' ? q.opts.slice(1).filter((o) => o !== T.ans[q.n]) : [];
+    return `<div class="card fb ex-res ${r.ok ? 'ok' : 'bad'}">
+      <div class="fb-title">${r.ok ? '✅' : '❌'} Câu ${q.n + 1}</div>
+      <div><div class="ex-q">${ask}</div>${q.vi ? `<div class="meta">${esc(q.vi)}</div>` : ''}</div>
+      ${r.ok ? '' : `<div>Bạn trả lời: <b class="down">${esc(say(q, String(T.ans[q.n] ?? '').trim()))}</b>${r.note ? `<p class="meta">${esc(r.note)}</p>` : ''}</div>`}
+      <div>Đáp án: <b class="up">${esc(say(q, q.answer))}</b></div>
+      <div class="why"><small>Vì sao chọn đáp án này?</small><p>${esc(q.why)}</p></div>
+      <div><div class="q-label">${q.answer === 'NG' && q.kind === 'tf' ? 'Chỗ gần nhất trong bài' : 'Câu bằng chứng trong bài'}</div>${q.ev.map((i) => `<div class="example"><div class="en">${esc(P.sents[i].en)} ${speakBtn(P.sents[i].en)}</div><div class="vi">${esc(P.sents[i].vi)}</div></div>`).join('')}</div>
+      ${others.length ? `<div><div class="q-label">Vì sao không chọn ${others.length > 1 ? 'hai câu kia' : 'câu còn lại'}?</div><ul class="errs">${others.map((o) => `<li><b>${esc(o)}</b>: ${esc(q.wrong[o])}</li>`).join('')}</ul></div>` : ''}
+    </div>`;
+  }).join('');
+  const line = (s) => `<div class="example"><div class="en">${s.who ? `<small>${s.who === 'W' ? '👩' : '👨'}</small>` : ''}${esc(s.en)} ${speakBtn(s.en)}</div><div class="vi">${esc(s.vi)}</div></div>`;
+  return `<div class="card big center"><div class="logo">${ok ? '🎉' : '💪'}</div><h2>${R.right}/${R.total} câu đúng · ${Math.round((R.right / R.total) * 100)}%</h2>
+      <p class="meta">⏱ ${clock(T.secs)}${P.kind === 'l' ? ` · 🎧 Nghe ${T.plays} lần` : ''}${T.coins ? ` · +${T.coins} 🪙` : ''}${T.old ? ` · Lần tốt nhất trước: ${T.old.best}/${T.old.total}` : ''}</p>
+      <div class="ex-kinds">${Object.entries(R.byKind).map(([k, v]) => `<div><span>${EXAM_KIND[k][0]}</span><b class="${v.right === v.total ? 'up' : ''}">${v.right}/${v.total}</b></div>`).join('')}</div>
+      <p class="note">${ok ? 'Đạt! Vẫn nên đọc giải thích các câu sai bên dưới.' : 'Đọc giải thích bên dưới rồi làm lại. Lần sau thứ tự đáp án sẽ đổi.'}${P.kind === 'l' && T.plays > 1 ? ' Khi thi thật chỉ được nghe một lần, nên tập giảm dần số lần nghe nhé.' : ''}</p></div>
+    ${wrong && R.right ? `<div class="seg"><button class="${T.onlyWrong ? '' : 'on'}" data-exfilter="all">Tất cả (${R.total})</button><button class="${T.onlyWrong ? 'on' : ''}" data-exfilter="wrong">Câu sai (${wrong})</button></div>` : ''}
+    ${items}
+    <div class="card big"><h3>📌 Từ hay gặp của topic</h3><div class="ex-words">${P.e.words.map(([en, vi]) => `<div><div><b>${esc(en)}</b> <small class="ipa-s">${esc(ipaPlain(en))}</small><span>${esc(vi)}</span></div>${speakBtn(en)}</div>`).join('')}</div></div>
+    <button class="btn" data-act="ex-text">${T.showText ? 'Ẩn' : 'Xem'} ${P.kind === 'r' ? 'cả bài đọc kèm bản dịch' : 'lời bài nghe kèm bản dịch'}</button>
+    ${T.showText ? `<div class="card big">${P.kind === 'r' ? paraHtml(P, (ss, i) => `<h3>Đoạn ${letter(i)}</h3>${ss.map(line).join('')}`) : P.sents.map(line).join('')}</div>` : ''}
+    ${dock(`<div class="row gap"><button class="btn" data-exam="${P.id}">Làm lại</button>${ok && next ? `<button class="btn primary" data-exam="${next}">Bài tiếp ›</button>` : '<button class="btn primary" data-go="exams">Chọn bài khác</button>'}</div>`)}`;
+}
+
+function renderExam() {
+  const T = ctx;
+  if (!T.ex) { screen = 'exams'; return renderExams(); }
+  const P = getPart(T.id);
+  if (T.res) return `${backbar(partTitle(P), 'exams')}<main class="page">${examReview(T, P)}</main>`;
+  const n = examCount(T), questions = examQuestions(T, P), submit = '<button class="btn primary big" data-act="ex-submit">Nộp bài</button>';
+  const status = `<span class="ex-time">⏱ <span id="extime">${clock(T.secs)}</span></span>`;
+  if (P.kind === 'l') {
+    const player = !canSpeak() ? '<p class="note">Máy này không có giọng đọc nên chưa làm được phần Nghe.</p>'
+      : T.playing ? `<button class="btn" data-act="ex-stop">⏹ Dừng</button><div class="meta" id="exline">Đang đọc câu ${T.line + 1}/${P.sents.length}</div>`
+        : `<div class="row gap">${T.line ? '<button class="btn primary" data-act="ex-resume">▶ Nghe tiếp</button>' : ''}<button class="btn ${T.line || T.plays ? '' : 'primary'}" data-act="ex-play">${T.plays ? '↺ Nghe lại từ đầu' : '▶ Bắt đầu nghe'}</button></div><div class="meta">${T.plays ? `Đã nghe ${T.plays} lần` : 'Đọc lướt câu hỏi trước rồi hãy bấm nghe'}</div>`;
+    return `${backbar(partTitle(P) + status, 'exams')}<main class="page">
+      <p class="note">${esc(P.p.scene)} Câu hỏi đi theo thứ tự bài nói.</p><div class="ex-player">${player}</div>${questions}${dock(submit)}</main>`;
+  }
+  return `${backbar(partTitle(P) + status, 'exams')}<main class="page">
+    <div class="seg ex-seg"><button class="${T.tab === 'text' ? 'on' : ''}" data-extab="text">Bài đọc</button><button class="${T.tab === 'q' ? 'on' : ''}" data-extab="q">Câu hỏi (${n}/${P.qs.length})</button></div>
+    ${T.tab === 'text' ? `<div class="card big ex-passage"><h2>${esc(P.p.title)}</h2>${paraHtml(P, (ss, i) => `<p>${P.p.text.length > 2 ? `<b class="ex-para">${letter(i)}</b>` : ''}${ss.map((s) => esc(s.en)).join(' ')}</p>`)}</div>
+      ${dock('<button class="btn primary big" data-extab="q">Sang câu hỏi ›</button>')}`
+      : `${questions}${dock(`<div class="row gap"><button class="btn" data-extab="text">‹ Xem bài đọc</button>${submit.replace(' big', '')}</div>`)}`}
+  </main>`;
+}
+// Gõ hoặc chọn tiêu đề: chỉ lưu, không vẽ lại để bàn phím khỏi đóng
+document.addEventListener('input', (e) => {
+  const n = e.target.dataset?.exin; if (n == null || screen !== 'exam') return;
+  examSet(+n, e.target.value);
+  const tab = document.querySelector('[data-extab=q].on'); if (tab) tab.textContent = `Câu hỏi (${examCount(ctx)}/${getPart(ctx.id).qs.length})`;
+});
+
 // ================= Đầu tư =================
 function allBiz() { return Object.values(BUSINESSES).flat(); }
 function dailyIncome() { const b = st().biz || {}; return allBiz().filter((x) => b[x.id]).reduce((a, x) => a + x.income, 0); }
@@ -1906,7 +2070,7 @@ function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { grammar: renderGrammar, gram: renderGram, translate: renderTranslate, trans: renderTrans, speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { exams: renderExams, exam: renderExam, grammar: renderGrammar, gram: renderGram, translate: renderTranslate, trans: renderTrans, speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -2013,6 +2177,10 @@ document.addEventListener('click', (e) => {
   if (d.reading) { stopSpeak(); screen = 'reading'; ctx = { id: d.reading, show: {}, qi: null, right: 0 }; sheet = null; renderTop(); return; }
   if (d.trdir) { st().transDir = d.trdir; S.save(); render(); return; }
   if (d.trlevel) { startTrans(+d.trlevel, d.trpass); return; }
+  if (d.exam) { startExam(d.exam); return; }
+  if (d.exans != null) { const [n, v] = d.exans.split(':'); examSet(+n, v); render(); return; }
+  if (d.extab) { examTab(d.extab); return; }
+  if (d.exfilter) { ctx.onlyWrong = d.exfilter === 'wrong'; render(); return; }
   if (d.gram) { startGram(d.gram); return; }
   if (d.gopt != null) { if (!ctx.res) gramAnswer(ctx.opts[+d.gopt]); return; }
   if (d.word) { sheet = { id: d.word }; render(); speak(WORDS[d.word.slice(2)].word); return; }
@@ -2111,6 +2279,11 @@ document.addEventListener('click', (e) => {
     case 'tr-mine': transPass(); transStep(); return;
     case 'tr-next': transStep(); return;
     case 'tr-retry': openTrans({ ...ctx, list: ctx.list.filter((_, i) => !ctx.ok[i]) }); return;
+    case 'ex-play': examPlay(0); return;
+    case 'ex-resume': examPlay(ctx.line); return;
+    case 'ex-stop': stopSpeak(); ctx.playing = false; render(); return;
+    case 'ex-submit': examSubmit(); return;
+    case 'ex-text': ctx.showText = !ctx.showText; render(); return;
     case 'gm-go': ctx.phase = 'quiz'; gramPrep(); renderTop(); return;
     case 'gm-mix': startGram(null); return;
     case 'gm-clear': ctx.chosen = []; render(); return;
