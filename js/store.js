@@ -32,6 +32,8 @@ export function freshState(name) {
     draft: null,            // câu đang viết dở ở Góc viết: { id, text }
     speak: {},              // tập nói: id từ -> { ok: số lần đạt, last: lúc nói gần nhất, paid: ngày đã thưởng }
     readings: {},           // bài tập đọc đã xong: id -> số câu trả lời đúng cao nhất
+    trans: {},              // tập dịch: "ve:id câu" hoặc "ev:id câu" -> { ok, last, paid, text: bản dịch gần nhất }
+    transDir: 've',         // chiều đang tập: ve = Việt → Anh, ev = Anh → Việt
     kbMic: false,           // micro trong app không chạy, nói qua bàn phím iPhone
     noHaggle: null,         // món đã mặc cả hụt trong phiên chợ này: { session, keys }
     srsFixed: true,
@@ -55,6 +57,7 @@ function migrate() {
   state.biz = state.biz || {}; state.souvenirs = state.souvenirs || [];
   state.freezes = state.freezes ?? 0; state.hints = state.hints ?? 3; state.read = state.read || {}; state.writings = state.writings || [];
   state.speak = state.speak || {}; state.readings = state.readings || {};
+  state.trans = state.trans || {}; state.transDir = state.transDir || 've';
   recoverLostItems();
   if (!state.srsFixed) { clampTravelBoxes(); state.srsFixed = true; }
 }

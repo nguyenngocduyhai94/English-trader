@@ -4,14 +4,16 @@ import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
 import { IPA } from './ipa.js';
 import { naturalRewrites, topicMatches } from './phrasebank.js';
 import { READINGS } from './readings.js';
+import { LEVELS } from './translations.js';
+import { levelItems, passageItems, getLevel, gradeEn, gradeVi } from './translate.js';
 import * as S from './store.js';
-import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, SPEAK_PASS, soundTips, readingWords, isForm } from './logic.js';
+import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, SPEAK_PASS, soundTips, readingWords, isForm, VI_MARKS, spellWhy } from './logic.js';
 import { speak, speakSoon, stopSpeak, canSpeak, canListen, listen, finishListen, stopListen } from './speech.js';
 
 const $app = document.getElementById('app');
 const DAILY_NEW = 10;
 const DAILY_SECONDS = 600;
-const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading']);
+const ACTIVE_SCREENS = new Set(['lesson', 'review', 'game', 'market', 'sights', 'food', 'tprac', 'story', 'write', 'speak', 'reading', 'trans']);
 
 let screen = 'home';
 let ctx = {};          // trạng thái của màn hình hiện tại
@@ -345,6 +347,7 @@ function renderHome() {
     { go: 'write', icon: '✍️', name: 'Góc viết', sub: 'Tự đặt câu, được sửa lỗi' },
     { go: 'speak', icon: '🛂', name: 'Hải quan', sub: 'Tập nói bằng từ đã học' },
     { go: 'library', icon: '📚', name: 'Thư viện', sub: 'Tập đọc bằng từ đã học' },
+    { go: 'translate', icon: '🔁', name: 'Phòng dịch', sub: 'Dịch câu, đoạn theo level' },
     { go: 'food', icon: '🍜', name: 'Nhà hàng', sub: 'Món đặc sản & cách gọi món' },
     { go: 'sights', icon: '📸', name: 'Ngắm cảnh', sub: 'Địa danh nổi tiếng' },
     { go: 'market', icon: '🛒', name: 'Chợ', sub: 'Mua rẻ, bán đắt' },
@@ -871,7 +874,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.8 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.9 · 5 thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -1137,19 +1140,6 @@ const LT_CAT_VI = {
   TYPOGRAPHY: 'Lỗi trình bày (khoảng trắng, dấu nháy…).',
   SEMANTICS: 'Ý nghĩa chỗ này có vẻ không hợp lý.',
 };
-const VI_MARKS = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
-function spellWhy(a, b) {
-  const x = a.toLowerCase(), y = b.toLowerCase();
-  let p = 0; while (p < x.length && p < y.length && x[p] === y[p]) p++;
-  let q = 0; while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
-  const ma = x.slice(p, x.length - q), mb = y.slice(p, y.length - q);
-  let d;
-  if (!ma) d = `thiếu chữ "${mb}"`;
-  else if (!mb) d = `thừa chữ "${ma}"`;
-  else if (ma.length === 2 && ma === [...mb].reverse().join('')) d = `đảo thứ tự hai chữ: "${ma}" phải là "${mb}"`;
-  else d = `viết "${ma}" nhưng đúng là "${mb}"`;
-  return `Bạn viết "${a}", đúng là "${b}": ${d}.${b.includes("'") && !a.includes("'") ? ' Dạng rút gọn luôn có dấu nháy (\').' : ''}`;
-}
 function whyWrong(m, text) {
   const span = text.slice(m.offset, m.offset + m.length);
   if (VI_MARKS.test(span)) return `Chữ "${span}" đang bị dính dấu tiếng Việt (bàn phím đang bật Telex/VNI). Tiếng Anh không có dấu: chuyển bàn phím sang English (bấm 🌐) rồi gõ lại${m.reps[0] ? ` thành "${m.reps[0]}"` : ''}.`;
@@ -1519,6 +1509,158 @@ function readQuestion(i) {
   renderTop();
 }
 
+// ================= Tập dịch (Phòng dịch) =================
+const TRANS_BATCH = 5; // số câu mỗi lượt ở các level câu
+const TRANS_COINS = 3;
+const TRANS_DIR = { ve: 'Việt → Anh', ev: 'Anh → Việt' };
+const transLog = (id, dir = st().transDir) => st().trans[`${dir}:${id}`];
+const transDone = (items) => items.filter((x) => transLog(x.id)?.ok).length;
+
+function renderTranslate() {
+  const dir = st().transDir;
+  return `${header()}${backbar('Phòng dịch · Tập dịch')}<main class="page">
+    <div class="seg">${Object.entries(TRANS_DIR).map(([k, l]) => `<button class="${dir === k ? 'on' : ''}" data-trdir="${k}" aria-pressed="${dir === k}">${l}</button>`).join('')}</div>
+    <p class="note">Bắt đầu từ level thấy vừa sức. Dịch trôi chảy khoảng 8/10 câu thì lên level tiếp theo.</p>
+    ${LEVELS.map((L) => {
+      const all = levelItems(L), n = transDone(all);
+      const row = (attr, icon, name, sub, done, total) => `<button class="game" data-trlevel="${L.n}" ${attr}>
+        <span class="icon">${icon}</span><div><b>${esc(name)}</b><small>${esc(sub)}</small>
+        <span class="bar"><i style="width:${(done / total) * 100}%"></i></span></div><small>${done === total ? '✅' : `${done}/${total}`}</small><span class="chev">›</span></button>`;
+      return `<h3 class="section-title">Level ${L.n} · ${L.name} <small>${L.sub}</small></h3><div class="list">${L.items
+        ? row('', L.icon, `Dịch ${Math.min(TRANS_BATCH, all.length)} câu`, `${all.length} câu, mỗi lượt ${TRANS_BATCH} câu`, n, all.length)
+        : L.passages.map((p) => { const its = passageItems(p); return row(`data-trpass="${p.id}"`, p.icon, p.title, `${its.length} câu`, transDone(its), its.length); }).join('')}</div>`;
+    }).join('')}
+  </main>`;
+}
+
+function openTrans(T) {
+  ctx = { ...T, tr: true, idx: 0, ok: [], coins: 0, text: '', res: null, hint: false, lt: null };
+  screen = 'trans'; sheet = null;
+  if (T.pass) { // đoạn đang dịch dở thì làm tiếp từ câu chưa đạt đầu tiên
+    const n = transDone(T.list);
+    if (n && n < T.list.length) { ctx.ok = T.list.map((x) => !!transLog(x.id)?.ok); ctx.idx = ctx.ok.indexOf(false); }
+  }
+  renderTop();
+}
+function startTrans(n, passId) {
+  const L = getLevel(n), dir = st().transDir;
+  if (passId) {
+    const p = L.passages.find((x) => x.id === passId);
+    openTrans({ n, dir, pass: p, list: passageItems(p) }); return;
+  }
+  // câu chưa đạt trước (câu chưa thử đứng đầu), rồi tới câu đạt đã lâu
+  const key = (x) => { const l = transLog(x.id); return [l?.ok ? 1 : 0, l?.last || 0]; };
+  const list = levelItems(L).sort((a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1]; }).slice(0, TRANS_BATCH);
+  openTrans({ n, dir, pass: null, list });
+}
+
+function transSave(q, change) {
+  const k = `${ctx.dir}:${q.id}`;
+  st().trans[k] = { ok: 0, last: 0, paid: null, text: '', ...st().trans[k], last: Date.now(), ...change };
+  return st().trans[k];
+}
+function transPass() {
+  const T = ctx, q = T.list[T.idx];
+  if (T.ok[T.idx]) return;
+  T.ok[T.idx] = true;
+  const L = transSave(q, { ok: (transLog(q.id, T.dir)?.ok || 0) + 1 });
+  if (L.paid !== S.todayStr()) { L.paid = S.todayStr(); T.coins += TRANS_COINS; st().coins += TRANS_COINS; }
+  S.save(); checkMission();
+}
+function transStep() {
+  const T = ctx;
+  do T.idx++; while (T.pass && T.ok[T.idx]);
+  T.text = ''; T.res = null; T.hint = false; T.lt = null;
+  renderTop();
+}
+async function transCheck() {
+  const T = ctx, q = T.list[T.idx], text = T.text.trim();
+  if (text.split(/\s+/).length < 2) { toast('Dịch cả câu rồi hãy chấm nhé'); return; }
+  document.activeElement?.blur(); // cất bàn phím để thấy kết quả
+  const R = T.res = T.dir === 've' ? gradeEn(q, text) : gradeVi(q, text);
+  transSave(q, { text });
+  if (R.status === 'match') transPass(); else S.save();
+  if (T.dir === 've' && R.status === 'diff' && navigator.onLine) T.lt = 'wait';
+  renderAnswer();
+  if (T.lt !== 'wait') return;
+  // khác bản mẫu: nhờ LanguageTool xem có lỗi chính tả, ngữ pháp thật không
+  let found = null;
+  try { found = (await ltCheck(text)).filter((m) => !['CASING', 'PUNCTUATION', 'TYPOGRAPHY'].includes(m.cat)); } catch { /* không gọi được thì thôi, vẫn còn phần so với bản mẫu */ }
+  if (T.res !== R) return;
+  T.lt = found;
+  if (ctx === T && screen === 'trans') render();
+}
+
+// Có lỗi gần như chắc chắn (app thấy hoặc LanguageTool thấy) thì khuyên dịch lại, còn không thì để người học tự nhận
+const transSlips = (T) => T.res.status === 'diff' && !T.res.far && (T.res.slips > 0 || (Array.isArray(T.lt) && T.lt.length > 0));
+const transModel = (q, dir) => (dir === 've' ? q.en : q.vi);
+function transResult(T, q) {
+  const R = T.res, ve = T.dir === 've', text = T.text.trim();
+  const enLine = (en) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div>${ipaRuby(en)}</div>`;
+  const viLine = `<div class="example"><div class="en">${esc(q.vi)}</div></div>`;
+  const mine = `<div class="q-label">Bản dịch của bạn</div><div class="wtext">${R.marks && R.marks.length && !R.far ? R.marks.map((w) => (w.bad ? `<mark class="err">${esc(w.text)}</mark>` : esc(w.text))).join(' ') : esc(text)}</div>`;
+  const note = `<div class="tip">💡 ${esc(q.note)}</div>`;
+  if (R.status === 'shown') return `<div class="card fb"><div class="fb-title">📖 Bản mẫu</div>${ve ? enLine(q.en) : viLine}${note}<p class="meta">Đọc kỹ rồi bấm "Tự dịch lại" để thử không nhìn mẫu.</p></div>`;
+  const others = ve && R.others.length ? `<div class="q-label">🗣️ Cách nói khác cùng nghĩa</div>${R.others.map((en) => `<div class="example"><div class="en">${esc(en)} ${speakBtn(en)}</div></div>`).join('')}` : '';
+  if (R.status === 'match') {
+    return `<div class="card fb ok"><div class="fb-title">${ve ? '✅ Đúng rồi!' : '✅ Đủ các ý chính!'}</div>${ve ? enLine(R.best) + others
+      : `${mine}<div class="q-label">Bản mẫu</div>${viLine}<p class="meta">App chỉ tìm các ý chính, chưa đọc được cả câu. Bạn so lại với bản mẫu xem có lệch ý không nhé.</p>`}${note}</div>`;
+  }
+  if (!ve) {
+    return `<div class="card fb bad"><div class="fb-title">🔎 ${R.missing.length ? 'Có ý app chưa thấy' : 'Kiểm lại ý phủ định'}</div>${mine}
+      ${R.missing.length ? `<ul class="errs">${R.missing.map((k) => `<li><b>${esc(k.en)}</b>: ${esc(k.vi[0])}</li>`).join('')}</ul>` : ''}
+      ${R.negated ? '<div class="why">❓ Bản dịch có "không / chưa / chẳng" nhưng câu gốc không phủ định, nên nghĩa có thể bị ngược.</div>' : ''}
+      <div class="q-label">Bản mẫu</div>${viLine}${note}
+      <p class="meta">Bạn dùng từ khác mà cùng nghĩa thì vẫn đúng. So với bản mẫu rồi tự chọn bên dưới.</p></div>`;
+  }
+  const said = new Set(R.diffs.map((x) => x.got)), lt = Array.isArray(T.lt) ? T.lt.filter((m) => !said.has(text.slice(m.offset, m.offset + m.length).toLowerCase())) : [];
+  const fix = transSlips(T);
+  return `<div class="card fb ${fix ? 'bad' : ''}"><div class="fb-title">${R.far ? '🔎 Khác bản mẫu khá nhiều' : fix ? '✏️ Có chỗ nên sửa' : `🔎 Khác bản mẫu ${R.diffs.length} chỗ, chưa chắc sai`}</div>${mine}
+      ${R.telex ? '<div class="why">⌨️ Câu có dấu tiếng Việt. Bấm 🌐 chuyển bàn phím sang English rồi gõ lại nhé.</div>' : ''}
+      ${R.far ? '' : `<ol class="errs">${R.diffs.map((x) => `<li>${esc(x.why)}</li>`).join('')}</ol>`}
+      ${T.lt === 'wait' ? '<p class="meta">Đang nhờ LanguageTool kiểm tra ngữ pháp…</p>' : ''}
+      ${lt.length ? `<div class="q-label">Lỗi LanguageTool tìm thêm</div><ol class="errs">${lt.map((m) => `<li>❓ ${esc(whyWrong(m, text))}${m.reps[0] ? ` Sửa "${esc(text.slice(m.offset, m.offset + m.length))}" thành <b>${esc(m.reps[0])}</b>.` : ''}</li>`).join('')}</ol>` : ''}
+      ${Array.isArray(T.lt) && !fix ? '<p class="meta">LanguageTool không thấy lỗi ngữ pháp nào trong câu của bạn, nên câu này có thể vẫn đúng.</p>' : ''}
+      <div class="q-label">Bản mẫu gần câu của bạn nhất</div>${enLine(R.best)}${others}${note}
+      <p class="meta">Một câu có nhiều cách dịch, app chỉ biết các cách đã soạn sẵn. Nếu câu của bạn cùng nghĩa và đúng ngữ pháp thì vẫn tính là đúng.</p></div>`;
+}
+
+function renderTrans() {
+  const T = ctx;
+  if (!T.tr) { screen = 'translate'; return renderTranslate(); }
+  const ve = T.dir === 've', src = (q) => (ve ? q.vi : q.en);
+  const title = `Level ${T.n} · ${T.pass ? esc(T.pass.title) : TRANS_DIR[T.dir]}`;
+  if (T.idx >= T.list.length) {
+    const good = T.ok.filter(Boolean).length, again = T.list.length - good;
+    const rows = T.list.map((q, i) => { const l = transLog(q.id, T.dir); return `<div class="example"><div class="vi">${esc(src(q))}</div><div class="en">${esc(transModel(q, T.dir))}</div>${l && l.text ? `<div class="meta">${T.ok[i] ? '✅' : '✏️'} Bạn: ${esc(l.text)}</div>` : ''}</div>`; }).join('');
+    const whole = T.list.map((q) => q.en).join(' ');
+    return `${backbar(title, 'translate')}<main class="page"><div class="card big center">
+        <div class="logo">${again ? '💪' : '🎉'}</div><h2>Đạt ${good}/${T.list.length} câu</h2><p class="meta">+${T.coins} 🪙</p>
+        ${again ? `<button class="btn primary" data-act="tr-retry">Dịch lại ${again} câu chưa đạt</button>` : ''}
+        ${T.pass ? '' : `<button class="btn ${again ? '' : 'primary'}" data-trlevel="${T.n}">Dịch ${TRANS_BATCH} câu nữa</button>`}
+        <button class="btn ${T.pass && !again ? 'primary' : ''}" data-go="translate">Chọn bài khác</button></div>
+      <div class="card big"><div class="row"><h3>${T.pass ? 'Cả đoạn, so với bản mẫu' : 'Xem lại các câu'}</h3>${T.pass ? `<span>${speakBtn(whole)}</span>` : ''}</div>${rows}</div></main>`;
+  }
+  const q = T.list[T.idx], R = T.res;
+  const card = T.pass
+    ? `<div class="card"><div class="q-label">${T.pass.icon} Dịch câu đang tô màu</div><p class="passage">${T.list.map((x, i) => (i === T.idx ? `<mark class="cur">${esc(src(x))}</mark>` : esc(src(x)))).join(' ')}</p>${ve ? '' : speakBtn(q.en)}</div>`
+    : `<div class="card q"><div class="q-label">Dịch sang tiếng ${ve ? 'Anh' : 'Việt'}</div><div class="q-word vi">${esc(src(q))}</div>${ve ? '' : `<div class="listen-big">${speakBtn(q.en)}</div>`}</div>`;
+  const body = R
+    ? `${transResult(T, q)}
+      ${R.status === 'diff' ? '<button class="link-btn mid" data-act="tr-next">Chưa đúng, để lần sau</button>' : ''}
+      ${dock(`<div class="row gap"><button class="btn ${transSlips(T) ? 'primary' : ''}" data-act="tr-again">${R.status === 'shown' ? 'Tự dịch lại' : 'Dịch lại'}</button>${R.status === 'diff' ? `<button class="btn ${transSlips(T) ? '' : 'primary'}" data-act="tr-mine">Vẫn đúng ý ›</button>` : '<button class="btn primary" data-act="tr-next">Tiếp ›</button>'}</div>`)}`
+    : `<textarea id="trtext" class="code wbox" rows="3" aria-label="Bản dịch của bạn" ${ve ? 'lang="en-US" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Gõ câu tiếng Anh"' : 'lang="vi" autocapitalize="sentences" placeholder="Gõ câu tiếng Việt"'}>${esc(T.text)}</textarea>
+      ${T.hint ? `<div class="tip">${q.keys.map((k) => `<div><b>${esc(k.en)}</b>: ${esc(k.vi[0])}</div>`).join('')}</div>` : ''}
+      <div class="row">${T.hint ? '<span></span>' : '<button class="link-btn" data-act="tr-hint">💡 Gợi ý từ</button>'}<button class="link-btn" data-act="tr-model">Chịu, xem bản mẫu</button></div>
+      ${dock('<button class="btn primary big" data-act="tr-check">Chấm bản dịch</button>')}`;
+  return `${backbar(title, 'translate')}<main class="page">
+    <div class="progress"><i style="width:${(T.idx / T.list.length) * 100}%"></i></div>
+    <div class="count">Câu ${T.idx + 1}/${T.list.length} · ${TRANS_DIR[T.dir]}</div>
+    ${card}${body}
+    ${ve ? '<p class="meta center">Khi câu khác bản mẫu, app gửi câu đó tới LanguageTool để kiểm tra ngữ pháp.</p>' : ''}
+  </main>`;
+}
+
 // ================= Đầu tư =================
 function allBiz() { return Object.values(BUSINESSES).flat(); }
 function dailyIncome() { const b = st().biz || {}; return allBiz().filter((x) => b[x.id]).reduce((a, x) => a + x.income, 0); }
@@ -1611,7 +1753,7 @@ function render() {
   const s = st();
   if (!s) { $app.innerHTML = renderWelcome(); return; }
   S.rollDay();
-  const map = { speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
+  const map = { translate: renderTranslate, trans: renderTrans, speak: renderSpeak, library: renderLibrary, reading: renderReading, write: renderWrite, invest: renderInvest, gifts: renderGifts, story: renderStory, tprac: renderTravelPractice, sights: renderSights, food: renderFood, home: renderHome, lesson: renderLesson, review: renderReview, games: renderGames, game: renderGame, market: renderMarket, airport: renderAirport, dict: renderDict, profile: renderProfile };
   $app.innerHTML = (map[screen] || renderHome)();
   fillPhotos();
 }
@@ -1714,6 +1856,8 @@ document.addEventListener('click', (e) => {
   }
   if (d.story) { const [city, id] = d.story.split(':'); screen = 'story'; ctx = { city, id, show: {} }; sheet = null; window.scrollTo(0, 0); render(); return; }
   if (d.reading) { stopSpeak(); screen = 'reading'; ctx = { id: d.reading, show: {}, qi: null, right: 0 }; sheet = null; renderTop(); return; }
+  if (d.trdir) { st().transDir = d.trdir; S.save(); render(); return; }
+  if (d.trlevel) { startTrans(+d.trlevel, d.trpass); return; }
   if (d.word) { sheet = { id: d.word }; render(); speak(WORDS[d.word.slice(2)].word); return; }
   if (d.readans != null) {
     if (ctx.answered != null) return;
@@ -1803,6 +1947,13 @@ document.addEventListener('click', (e) => {
     case 'sp-again': speakStep(0); return;
     case 'sp-next': case 'sp-skip': speakStep(1); return;
     case 'sp-retry': startSpeak(ctx.list.filter((_, i) => !ctx.results[i]), ctx.title, ctx.from); renderTop(); return;
+    case 'tr-check': transCheck(); return;
+    case 'tr-hint': ctx.hint = true; render(); return;
+    case 'tr-model': ctx.res = { status: 'shown' }; renderAnswer(); return;
+    case 'tr-again': ctx.res = null; ctx.lt = null; renderTop(); return;
+    case 'tr-mine': transPass(); transStep(); return;
+    case 'tr-next': transStep(); return;
+    case 'tr-retry': openTrans({ ...ctx, list: ctx.list.filter((_, i) => !ctx.ok[i]) }); return;
     case 'rd-ask': readQuestion(0); return;
     case 'rd-next': readQuestion(ctx.qi + 1); return;
     case 'rd-peek': ctx.peek = true; render(); return;
@@ -1866,6 +2017,7 @@ document.addEventListener('visibilitychange', () => {
   else if (newDay && ((screen === 'lesson' && (!ctx.queue || !ctx.queue.length || (ctx.quiz && ctx.quiz.idx >= ctx.quiz.list.length))) || (screen === 'review' && ctx.idx >= ctx.queue.length))) go('home');
 });
 // Lưu câu đang viết dở
+document.addEventListener('input', (e) => { if (e.target.id === 'trtext' && screen === 'trans') ctx.text = e.target.value; });
 document.addEventListener('input', (e) => { if (e.target.id === 'wtext' && screen === 'write') saveDraft(e.target.value); });
 // Khôi phục từ tệp
 document.addEventListener('change', async (e) => {

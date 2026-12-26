@@ -46,8 +46,8 @@ export function firstIpa(ipa) { const m = /\/[^/]+\//.exec(ipa || ''); return m 
 // Máy chỉ trả về CHỮ, không chấm được từng âm. Từ nào máy nghe ra từ khác thì báo để nói lại.
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-const numWords = (n) => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''));
-const SHORT = { its: 'it is', "i'm": 'i am', "it's": 'it is', "he's": 'he is', "she's": 'she is', "that's": 'that is', "what's": 'what is', "where's": 'where is', "here's": 'here is', "let's": 'let us', "i'd": 'i would', "i'll": 'i will', "we'll": 'we will', "you're": 'you are', "we're": 'we are', "they're": 'they are', "don't": 'do not', "doesn't": 'does not', "didn't": 'did not', "isn't": 'is not', "can't": 'can not', cannot: 'can not', "couldn't": 'could not', "won't": 'will not' };
+export const numWords = (n) => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''));
+export const SHORT = { its: 'it is', "i'm": 'i am', "it's": 'it is', "he's": 'he is', "she's": 'she is', "that's": 'that is', "what's": 'what is', "where's": 'where is', "here's": 'here is', "let's": 'let us', "i'd": 'i would', "i'll": 'i will', "we'll": 'we will', "you're": 'you are', "we're": 'we are', "they're": 'they are', "don't": 'do not', "doesn't": 'does not', "didn't": 'did not', "isn't": 'is not', "can't": 'can not', cannot: 'can not', "couldn't": 'could not', "won't": 'will not' };
 const SAME = [['two', 'to', 'too'], ['four', 'for'], ['by', 'buy', 'bye'], ['check', 'cheque', 'czech'], ['see', 'sea'], ['here', 'hear'], ['our', 'hour'], ['right', 'write'], ['writes', 'rights'], ['there', 'their'], ['one', 'won'], ['eight', 'ate'], ['cash', 'cache'], ['week', 'weak'], ['sees', 'seas', 'seize'], ['no', 'know'], ['gate', 'gait'], ['meet', 'meat'], ['wait', 'weight'], ['buys', 'bys'], ['sale', 'sail'], ['sales', 'sails'], ['traveler', 'traveller'], ['travelers', 'travellers'], ['color', 'colour'], ['center', 'centre'], ['tenth', '10th'], ['ok', 'okay'], ['tax', 'tacks'], ['whole', 'hole'], ['made', 'maid'], ['wood', 'would']];
 const CANON = {};
 for (const g of SAME) for (const w of g) CANON[w] = g[0];
@@ -137,4 +137,19 @@ export function soundTips(ipa) {
 export function readingWords(r, vocab) {
   const ws = new Set(r.text.map((t) => t[0]).join(' ').toLowerCase().split(/[^a-z]+/));
   return vocab.filter((v) => [...ws].some((w) => isForm(w, v)));
+}
+
+// ---------- Lỗi chính tả (Góc viết và Tập dịch) ----------
+export const VI_MARKS = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+export function spellWhy(a, b) {
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  let p = 0; while (p < x.length && p < y.length && x[p] === y[p]) p++;
+  let q = 0; while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
+  const ma = x.slice(p, x.length - q), mb = y.slice(p, y.length - q);
+  let d;
+  if (!ma) d = `thiếu chữ "${mb}"`;
+  else if (!mb) d = `thừa chữ "${ma}"`;
+  else if (ma.length === 2 && ma === [...mb].reverse().join('')) d = `đảo thứ tự hai chữ: "${ma}" phải là "${mb}"`;
+  else d = `viết "${ma}" nhưng đúng là "${mb}"`;
+  return `Bạn viết "${a}", đúng là "${b}": ${d}.${b.includes("'") && !a.includes("'") ? ' Dạng rút gọn luôn có dấu nháy (\').' : ''}`;
 }
