@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { CURRICULUM, WORDS } from '../js/data.js';
+import { LEVELS } from '../js/translations.js';
+import { levelItems, passageItems } from '../js/translate.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', svg: 'image/svg+xml' };
@@ -286,6 +288,50 @@ await step('chữ trên nút nền xanh đủ tương phản (≥ 4,5:1), kể c
   await p.locator('.btn.primary').first().hover(); await p.waitForTimeout(400);
   assert.ok(await ratio('.btn.primary') >= 4.5, 'nút khi rê chuột');
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/button.png` });
+});
+
+const lt = (p, matches, calls = []) => p.context().route('**/v2/check', (r) => { calls.push(r.request().postData()); return r.fulfill({ json: { matches }, headers: { 'access-control-allow-origin': '*' } }); });
+
+await step('tập dịch: câu Việt → Anh, sai được chỉ chỗ, khác mẫu vẫn tự nhận đúng ý, thưởng một lần', async () => {
+  const p = await open(old()), calls = []; await lt(p, [], calls);
+  await go(p, 'translate'); await shot(p, 'translate'); await p.locator('[data-trlevel="1"]').click(); await shot(p, 'trans');
+  const items = levelItems(LEVELS[0]), cur = async () => { const t = await p.locator('.q-word').innerText(); return items.find((x) => x.vi === t); };
+  await p.locator('[data-act=tr-hint]').click(); await p.locator('.tip', { hasText: 'ticket: vé' }).waitFor();
+  await p.fill('#trtext', 'I would like ticket to Tokyo'); await p.locator('[data-act=tr-check]').click();
+  await p.locator('.fb.bad', { hasText: 'Thiếu "a"' }).waitFor(); assert.match(await p.locator('.dock .primary').innerText(), /Dịch lại/); await shot(p, 'trans-bad');
+  await p.locator('[data-act=tr-again]').click(); assert.equal(await p.inputValue('#trtext'), 'I would like ticket to Tokyo');
+  for (let i = 0; i < 3; i++) { await p.fill('#trtext', (await cur()).en); await p.locator('[data-act=tr-check]').click(); await p.locator('.fb.ok').waitFor(); if (!i) await shot(p, 'trans-ok'); await p.locator('[data-act=tr-next]').click(); }
+  assert.equal(calls.length, 1); // khớp mẫu thì không gửi câu đi đâu
+  await p.fill('#trtext', 'How much is this thing'); await p.locator('[data-act=tr-check]').click();
+  await p.locator('.fb', { hasText: 'không thấy lỗi ngữ pháp' }).waitFor(); assert.match(await p.locator('.dock .primary').innerText(), /Vẫn đúng ý/); await shot(p, 'trans-maybe'); await p.locator('[data-act=tr-mine]').click();
+  await p.locator('[data-act=tr-model]').click(); await p.locator('.fb', { hasText: 'Bản mẫu' }).waitFor(); await p.locator('[data-act=tr-next]').click();
+  await p.locator('h2', { hasText: 'Đạt 4/5 câu' }).waitFor(); assert.equal((await saved(p)).coins, 1012); await shot(p, 'trans-end');
+  await p.locator('[data-act=tr-retry]').click(); await p.fill('#trtext', (await cur()).en); await p.locator('[data-act=tr-check]').click(); await p.locator('[data-act=tr-next]').click();
+  await p.locator('h2', { hasText: 'Đạt 1/1' }).waitFor(); await p.locator('[data-go=translate]').first().click();
+  assert.match(await p.locator('[data-trlevel="1"]').innerText(), /5\/16/);
+  await p.locator('[data-trdir=ev]').click(); assert.match(await p.locator('[data-trlevel="1"]').innerText(), /0\/16/);
+});
+
+await step('tập dịch: đoạn Anh → Việt, bỏ dở rồi làm tiếp, thiếu ý được nhắc', async () => {
+  const p = await open(old({ transDir: 'ev' })); const items = passageItems(LEVELS[3].passages[0]);
+  await go(p, 'translate'); await p.locator('[data-trpass=arrival]').click(); await shot(p, 'passage');
+  assert.equal(await p.locator('mark.cur').innerText(), items[0].en);
+  await p.fill('#trtext', 'Chúng tôi đã tới Bangkok'); await p.locator('[data-act=tr-check]').click(); await p.locator('.fb.bad', { hasText: 'last night' }).waitFor(); await shot(p, 'passage-miss');
+  await p.locator('[data-act=tr-again]').click(); await p.fill('#trtext', items[0].vi); await p.locator('[data-act=tr-check]').click(); await p.locator('.fb.ok').waitFor();
+  await p.reload(); await go(p, 'translate'); await p.locator('[data-trpass=arrival]').click();
+  assert.equal(await p.locator('mark.cur').innerText(), items[1].en);
+  for (const x of items.slice(1)) { await p.fill('#trtext', x.vi); await p.locator('[data-act=tr-check]').click(); await p.locator('[data-act=tr-next]').click(); }
+  await p.locator('h2', { hasText: 'Đạt 4/4' }).waitFor(); await shot(p, 'passage-end');
+  assert.ok((await p.locator('main').innerText()).includes(`Bạn: ${items[0].vi}`)); assert.equal((await saved(p)).coins, 1012);
+});
+
+await step('tập dịch: mất mạng vẫn chấm được; LanguageTool trả lời trễ không lẫn sang câu sau', async () => {
+  const p = await open(old()); await p.context().route('**/v2/check', async (r) => { await new Promise((z) => setTimeout(z, 400)); await r.abort(); });
+  await go(p, 'translate'); await p.locator('[data-trlevel="1"]').click();
+  await p.fill('#trtext', 'Give me ticket Tokyo'); await p.locator('[data-act=tr-check]').click(); await p.locator('[data-act=tr-mine]').click();
+  await p.fill('#trtext', 'Where is'); await p.waitForTimeout(600); assert.equal(await p.inputValue('#trtext'), 'Where is');
+  await p.context().setOffline(true); await p.locator('[data-act=tr-check]').click(); await p.locator('.fb.bad').waitFor();
+  assert.ok(!(await p.locator('main').innerText()).includes('Đang nhờ'));
 });
 
 await step('chạy được khi mất mạng', async () => {

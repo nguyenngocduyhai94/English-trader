@@ -1,4 +1,4 @@
-// Thêm IPA (giọng Mỹ, từ CMU Pronouncing Dictionary) vào js/ipa.js cho các từ còn thiếu trong câu mẫu và bài đọc.
+// Thêm IPA (giọng Mỹ, từ CMU Pronouncing Dictionary) vào js/ipa.js cho các từ còn thiếu trong câu mẫu, bài đọc và bài dịch.
 // Dùng: npm i cmu-pronouncing-dictionary ở một thư mục tạm, rồi
 //   node tools/make-ipa.mjs /đường/dẫn/node_modules/cmu-pronouncing-dictionary/index.js [--check]
 // Từ đã có trong js/ipa.js thì giữ nguyên. --check: chỉ so cách chuyển với các từ đã có.
@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { WORDS } from '../js/data.js';
 import { READINGS } from '../js/readings.js';
+import { LEVELS } from '../js/translations.js';
+import { levelItems } from '../js/translate.js';
 import { IPA } from '../js/ipa.js';
 
 const { dictionary } = await import(pathToFileURL(process.argv[2]));
@@ -13,7 +15,8 @@ const V = { AA: 'ɑː', AE: 'æ', AH: 'ʌ', AO: 'ɔː', AW: 'aʊ', AY: 'aɪ', EH
 const C = { B: 'b', CH: 'tʃ', D: 'd', DH: 'ð', F: 'f', G: 'ɡ', HH: 'h', JH: 'dʒ', K: 'k', L: 'l', M: 'm', N: 'n', NG: 'ŋ', P: 'p', R: 'r', S: 's', SH: 'ʃ', T: 't', TH: 'θ', V: 'v', W: 'w', Y: 'j', Z: 'z', ZH: 'ʒ' };
 // Chỗ CMU ghi cách đọc khác thường, hoặc quy tắc chuyển bên dưới cho kết quả lạ
 const FIX = { read: 'riːd', arrives: 'əˈraɪvz', restaurant: 'ˈrestərɑːnt', history: 'ˈhɪstɚri', thirty: 'ˈθɝːti', thirteen: 'ˌθɝːˈtiːn', houses: 'ˈhaʊzəz', hers: 'hɝːz', accept: 'əkˈsept',
-  overhead: 'ˌoʊvɚˈhed', electronic: 'ɪˌlekˈtrɑːnɪk', imports: 'ɪmˈpɔːrts', included: 'ɪnˈkluːdɪd', investors: 'ɪnˈvestɚz', coworkers: 'ˈkoʊˌwɝːkɚz', vietnam: 'ˌviːetˈnɑːm', "lan's": '' };
+  overhead: 'ˌoʊvɚˈhed', electronic: 'ɪˌlekˈtrɑːnɪk', imports: 'ɪmˈpɔːrts', included: 'ɪnˈkluːdɪd', investors: 'ɪnˈvestɚz', coworkers: 'ˈkoʊˌwɝːkɚz', vietnam: 'ˌviːetˈnɑːm', "lan's": '',
+  wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi' };
 const NAMES = new Set(['mai', 'nam', 'lan', 'huy', 'hoa', 'minh', 'linh', 'phong', 'tuan', 'vy', 'thao', 'duc', 'khoa', 'quynh', 'bao', 'hai']); // tên người Việt: không ghi IPA tiếng Anh
 const ONSET = /^(?:[PBTDKGFVSZMNLRWYH]|HH|CH|JH|SH|TH|DH|ZH|[PBKGF] [LR]|[TD] R|TH R|SH R|[TDKG] W|S [PTKMNLW]|S [PTK] R|S P L|S K W|(?:[PBKFVMHG]|HH|S K) Y)$/;
 export function toIpa(arpa) {
@@ -44,7 +47,7 @@ if (process.argv.includes('--check')) {
   const bad = Object.keys(IPA).filter((w) => dictionary[w] && toIpa(dictionary[w]) !== IPA[w]);
   console.log(`khác ${bad.length}/${Object.keys(IPA).length}`, bad.slice(0, 40).map((w) => `${w} ${IPA[w]} ${toIpa(dictionary[w])}`));
 } else {
-  const texts = [...Object.values(WORDS).map((w) => w.ex[0]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])])];
+  const texts = [...Object.values(WORDS).map((w) => w.ex[0]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])]), ...LEVELS.flatMap(levelItems).map((x) => x.en)];
   const vocab = new Set(Object.keys(WORDS));
   const words = [...new Set(texts.join(' ').toLowerCase().replace(/’/g, "'").split(/[^a-z'ō-]+/).flatMap((w) => w.split('-')).map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean))];
   const add = {}, miss = [];
