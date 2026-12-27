@@ -11,6 +11,7 @@ import { BUSINESSES, SOUVENIRS } from '../js/shop.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems } from '../js/translate.js';
 import { LESSONS, lessonQs, answerOf } from '../js/grammar-logic.js';
+import { EXAMS } from '../js/ielts.js';
 import { IPA } from '../js/ipa.js';
 
 const { dictionary } = await import(pathToFileURL(process.argv[2]));
@@ -21,6 +22,7 @@ const FIX = { read: 'riːd', arrives: 'əˈraɪvz', restaurant: 'ˈrestərɑːnt
   overhead: 'ˌoʊvɚˈhed', electronic: 'ɪˌlekˈtrɑːnɪk', imports: 'ɪmˈpɔːrts', included: 'ɪnˈkluːdɪd', investors: 'ɪnˈvestɚz', coworkers: 'ˈkoʊˌwɝːkɚz', vietnam: 'ˌviːetˈnɑːm', "lan's": '',
   include: 'ɪnˈkluːd', increase: 'ɪnˈkriːs', enjoy: 'ɪnˈdʒɔɪ', yours: 'jʊrz', received: 'rɪˈsiːvd', close: 'kloʊz', use: 'juːz', fastest: 'ˈfæstɪst', cheapest: 'ˈtʃiːpɪst', deposit: 'dɪˈpɑːzɪt',
   wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi',
+  resume: 'ˈrezəmeɪ', record: 'ˈrekɚd', ingredient: 'ɪnˈɡriːdiənt', headache: 'ˈhedeɪk', ability: 'əˈbɪləti', celebrate: 'ˈseləbreɪt', improve: 'ɪmˈpruːv', exercise: 'ˈeksɚsaɪz', reusable: 'ˌriːˈjuːzəbəl', encouraging: 'ɪnˈkɝːɪdʒɪŋ', promise: 'ˈprɑːmɪs', limit: 'ˈlɪmɪt',
   // Từ theo chủ đề IELTS, đối chiếu Cambridge (giọng Mỹ)
   adventure: 'ədˈventʃɚ', employ: 'ɪmˈplɔɪ', employer: 'ɪmˈplɔɪɚ', career: 'kəˈrɪr', finance: 'ˈfaɪnæns', reduce: 'rɪˈduːs', reduction: 'rɪˈdʌkʃən', deforestation: 'diːˌfɔːrəˈsteɪʃən',
   graduate: 'ˈɡrædʒueɪt', curriculum: 'kəˈrɪkjələm', encourage: 'ɪnˈkɝːɪdʒ', encourages: 'ɪnˈkɝːɪdʒɪz', research: 'ˈriːsɝːtʃ', tuition: 'tuːˈɪʃən', prevention: 'prɪˈvenʃən', prediction: 'prɪˈdɪkʃən',
@@ -63,6 +65,7 @@ if (process.argv.includes('--check')) {
   const shop = [...Object.values(BUSINESSES).flat().flatMap((b) => [b.en, b.say[0]]), ...Object.values(SOUVENIRS).flat().flatMap((g) => [g.title, ...g.story.map((x) => x[0]), g.q[0], ...g.q[1]])];
   const trip = [...Object.values(SIGHTS).flat().map((x) => x.say[0]), ...Object.values(DISHES).flat().flatMap((d) => [d.desc[0], d.ask[0]])];
   const texts = [...shop, ...trip, ...Object.values(WORDS).flatMap((w) => [w.word, w.ex[0]]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])]), ...LEVELS.flatMap(levelItems).map((x) => x.en),
+    ...EXAMS.flatMap((e) => e.words.map((w) => w[0])),
     ...LESSONS.flatMap((L) => [...L.ex.map((x) => x[0]), ...L.slips.map((x) => x[1]), ...lessonQs(L).map(answerOf)])];
   // Từ của js/ielts-words.js lấy IPA từ chính js/ipa.js nên vẫn phải sinh
   const vocab = new Set(Object.keys(WORDS).filter((w) => !ITEM_TOPIC[`w:${w}`]));
