@@ -308,3 +308,9 @@ mark.cur { background: var(--green-l); color: var(--text); font-weight: 600; bor
 .blank { display: inline-block; width: 64px; height: 1em; border-bottom: 3px solid var(--green); margin: 0 4px; vertical-align: -2px; }
 input.gminput { width: 100%; min-height: 56px; font: inherit; font-size: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--text); }
 input.gminput:focus { outline: 2px solid var(--green); border-color: var(--green); }
+
+/* Sổ từ: lộ trình từ vựng */
+.roadmap summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; }
+.roadmap .road { margin-top: 12px; }
+.roadmap .road small { color: var(--muted, #64748b); }
+.roadmap .road .progress { margin-top: 6px; }

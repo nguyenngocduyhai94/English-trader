@@ -1,4 +1,4 @@
-import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS, ROUTE, ITEM_CITY } from './data.js';
+import { AFFIXES, ROOTS, WORDS, CURRICULUM, CITIES, GOODS, ROUTE, ITEM_CITY, ITEM_TOPIC, TOPICS, wordsUpTo } from './data.js';
 import { SIGHTS, DISHES, TASTE_WORDS, REQUESTS } from './travel.js';
 import { BUSINESSES, SOUVENIRS, ITEMS } from './shop.js';
 import { IPA } from './ipa.js';
@@ -434,7 +434,7 @@ function renderLesson() {
         <div class="card big">
           <div class="logo">${more ? '😴' : '🏁'}</div>
           <h2>${more ? 'Hôm nay học đủ mục mới rồi!' : next ? 'Đã học hết bài ở các thành phố đã đến' : 'Đã học hết toàn bộ hành trình!'}</h2>
-          <p class="note">${more ? 'Nhớ chắc lứa trước rồi mới học thêm sẽ hiệu quả hơn.' : next ? `Bài mới đang chờ ở <b>${next.flag} ${next.name}</b>. Ra <b>Sân bay</b> mua vé (cần ${next.needWords} từ nhớ chắc và ${fmt(next.ticket)} 🪙).` : 'Bạn đã đi hết 5 thành phố. Hãy ôn và chơi để giữ từ thật chắc.'}</p>
+          <p class="note">${more ? 'Nhớ chắc lứa trước rồi mới học thêm sẽ hiệu quả hơn.' : next ? `Bài mới đang chờ ở <b>${next.flag} ${next.name}</b>. Ra <b>Sân bay</b> mua vé (cần ${next.needWords} từ nhớ chắc và ${fmt(next.ticket)} 🪙).` : 'Bạn đã đi hết ${ROUTE.length} thành phố. Hãy ôn và chơi để giữ từ thật chắc.'}</p>
           ${!more && next ? '<button class="btn primary" data-go="airport">✈️ Ra sân bay</button>' : ''}
           ${more ? (!lock
             ? `<button class="btn primary" data-act="extra">Học thêm 5 mục</button>`
@@ -472,7 +472,7 @@ function renderLesson() {
 
   const id = L.queue[L.idx];
   const it = info(id);
-  const prog = `<div class="progress"><i style="width:${(L.idx / L.queue.length) * 100}%"></i></div><div class="count">${L.idx + 1}/${L.queue.length} · ${TYPE_LABEL[it.type]}</div>`;
+  const prog = `<div class="progress"><i style="width:${(L.idx / L.queue.length) * 100}%"></i></div><div class="count">${L.idx + 1}/${L.queue.length} · ${TYPE_LABEL[it.type]}${ITEM_TOPIC[id] ? ` · ${ITEM_TOPIC[id].icon} ${ITEM_TOPIC[id].name}` : ''}</div>`;
   let body = '';
   if (it.type === 'prefix' || it.type === 'suffix') {
     body = `${affixCard(it.data)}${dock(`<button class="btn primary big" data-act="lesson-next">Đã hiểu ›</button>`)}`;
@@ -723,7 +723,8 @@ function nextSessionIn() { const ms = (session() + 1) * 4 * 3600 * 1000 - Date.n
 function renderMarket() {
   const s = st();
   const canHaggle = learnedWordIds().length >= 4;
-  const rows = GOODS.map((g) => {
+  const seen = (g) => !g.later || g.cheap.some((c) => s.visited.includes(c)) || (s.bag[g.id] && s.bag[g.id].qty);
+  const rows = GOODS.filter(seen).map((g) => {
     const p = priceOf(g), own = s.bag[g.id] || { qty: 0, cost: 0 };
     const ratio = p / g.base; const local = g.cheap.includes(s.city);
     const tag = ratio < 0.85 ? '<span class="tag good">Rẻ</span>' : ratio > 1.15 ? '<span class="tag hot">Đắt</span>' : '<span class="tag">Bình thường</span>';
@@ -820,6 +821,7 @@ function renderAirport() {
         }
         return `<div class="card city ${here ? 'here' : ''}">
           <div class="row"><div class="gname"><span class="icon">${c.flag}</span><div><b>${c.name}</b><small>${c.country}</small></div></div>${action}</div>
+          <div class="meta">${esc(c.blurb)}</div>
           ${i > 0 ? `<div class="meta">Vé: ${fmt(c.ticket)} 🪙 · Cần ${c.needWords} từ nhớ chắc ${solid >= c.needWords ? '✅' : `(còn ${c.needWords - solid})`}</div>` : ''}
         </div>`;
       }).join('<div class="dash">✈︎</div>')}
@@ -828,6 +830,20 @@ function renderAirport() {
 }
 
 // ================= Sổ từ =================
+const PER_DAY = 10; // nhịp học 10 mục mới mỗi ngày
+// Lộ trình: còn bao nhiêu từ, học tới khi nào thì hết
+function routeCard() {
+  const s = st(), left = CURRICULUM.length - s.cursor;
+  const words = CURRICULUM.filter((id) => id.startsWith('w:'));
+  const rows = ROUTE.map((c) => {
+    const city = CITIES.find((x) => x.id === c), ids = words.filter((id) => ITEM_CITY[id] === c), got = ids.filter((id) => s.items[id]).length;
+    const topics = TOPICS.filter((t) => t.city === c).map((t) => t.name).join(', ');
+    return `<div class="road"><div class="row"><span>${city.flag} <b>${city.name}</b>${topics ? ` <small>${esc(topics)}</small>` : ''}</span><span>${got}/${ids.length} từ</span></div><div class="progress"><i style="width:${(got / ids.length) * 100}%"></i></div></div>`;
+  }).join('');
+  return `<details class="card roadmap"><summary><b>🗺️ Lộ trình từ vựng</b><span class="meta">${words.filter((id) => s.items[id]).length}/${words.length} từ · ${left ? `còn khoảng ${Math.ceil(left / PER_DAY)} ngày` : 'đã học hết'}</span></summary>
+    ${rows}<p class="meta">Tính theo nhịp ${PER_DAY} mục mới mỗi ngày, gồm cả tiền tố, hậu tố và gốc từ.</p></details>`;
+}
+
 function renderDict() {
   const s = st();
   const ids = CURRICULUM.filter((id) => s.items[id]);
@@ -842,6 +858,7 @@ function renderDict() {
   return `${header()}<main class="page">
     <h2>📖 Sổ từ</h2>
     <p class="meta">Đã học ${ids.length}/${CURRICULUM.length} mục · ${S.solidCount('w:')} từ nhớ chắc. Chấm tròn = độ nhớ.</p>
+    ${routeCard()}
     ${html || '<div class="card center"><p class="note">Chưa học mục nào. Vào Khách sạn để bắt đầu!</p></div>'}
   </main>
   ${sheet ? `<div class="sheet-bg" data-act="sheet-close"></div><div class="sheet tall">${detailHtml(sheet.id)}<button class="btn" data-act="sheet-close">Đóng</button></div>` : ''}
@@ -893,7 +910,7 @@ function renderProfile() {
       <h3>⚠️ Chơi lại từ đầu</h3>
       <button class="btn danger" data-act="reset">Xóa toàn bộ tiến độ</button>
     </div>
-    <p class="meta center">Phiên bản 1.10 · 5 thành phố</p>
+    <p class="meta center">Phiên bản 1.11 · ${ROUTE.length} thành phố</p>
   </main>${tabbar()}`;
 }
 
@@ -1457,9 +1474,8 @@ function speakListen() {
 function speakStep(n) { ctx.idx += n; ctx.res = null; ctx.show = false; ctx.on = false; ctx.note = ''; ctx.live = ''; stopListen(); renderTop(); }
 
 // ================= Tập đọc (Thư viện) =================
-const VOCAB = CURRICULUM.filter((id) => id.startsWith('w:')).map((id) => WORDS[id.slice(2)].word);
 const WORD_ID = Object.fromEntries(CURRICULUM.filter((id) => id.startsWith('w:')).map((id) => [WORDS[id.slice(2)].word, id]));
-const READ_WORDS = Object.fromEntries(READINGS.map((r) => [r.id, readingWords(r, VOCAB)]));
+const READ_WORDS = Object.fromEntries(READINGS.map((r) => [r.id, readingWords(r, wordsUpTo(r.city))]));
 const readMissing = (r) => READ_WORDS[r.id].filter((w) => !st().items[WORD_ID[w]]);
 const READ_COINS = 10; // mỗi câu hỏi đúng, thưởng một lần
 
@@ -1861,7 +1877,7 @@ function renderGifts() {
           ${has ? `<button class="btn primary" data-story="${c.id}:${g.id}">Đọc truyện</button>` : `<button class="btn" data-buygift="${g.id}" ${s.coins >= g.cost ? '' : 'disabled'}>Mua quà</button>`}
         </div>`;
       }).join('')}
-      <p class="meta center">Bộ sưu tập: <b>${s.souvenirs.length}/${allSouvenirs().length}</b> món từ 5 thành phố</p>`;
+      <p class="meta center">Bộ sưu tập: <b>${s.souvenirs.length}/${allSouvenirs().length}</b> món từ ${ROUTE.length} thành phố</p>`;
   } else {
     body = Object.entries(ITEMS).map(([k, it]) => {
       const have = k === 'freeze' ? s.freezes : s.hints;
