@@ -2,8 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tooClose, unitPrice, firstIpa, maskName, gradeSpeech, soundTips, readingWords } from '../js/logic.js';
-import { AFFIXES, ROOTS, WORDS, CURRICULUM, ITEM_CITY } from '../js/data.js';
+import { AFFIXES, ROOTS, WORDS, CURRICULUM, ITEM_CITY, CITIES, ROUTE, TOPICS, wordsUpTo } from '../js/data.js';
 import { READINGS } from '../js/readings.js';
+import { SIGHTS, DISHES } from '../js/travel.js';
+import { BUSINESSES, SOUVENIRS } from '../js/shop.js';
 import { SENSES, WHY, MEMO_TIPS } from '../js/explain.js';
 
 // Từ có chỗ nối đặc biệt, đã xem tay
@@ -49,7 +51,7 @@ const VOCAB = CURRICULUM.filter((id) => id.startsWith('w:')).map((id) => WORDS[i
 test('bài đọc: mở được trong đúng thành phố, câu hỏi hợp lệ, mỗi thành phố đều có bài', () => {
   let prev = -1;
   for (const r of READINGS) {
-    const used = readingWords(r, VOCAB), last = Math.max(...used.map((w) => VOCAB.indexOf(w)));
+    const used = readingWords(r, wordsUpTo(r.city)), last = Math.max(...used.map((w) => VOCAB.indexOf(w)));
     const city = ITEM_CITY[CURRICULUM.find((id) => id.startsWith('w:') && WORDS[id.slice(2)].word === VOCAB[last])];
     assert.equal(city, r.city, `${r.id}: từ mới nhất là "${VOCAB[last]}"`);
     assert.ok(used.length >= 5, `${r.id} chỉ có ${used.length} từ đã học`);
@@ -57,7 +59,30 @@ test('bài đọc: mở được trong đúng thành phố, câu hỏi hợp l�
     for (const [q, opts, at] of r.q) { assert.ok(q && r.text[at], r.id); assert.equal(new Set(opts).size, 3, r.id); }
     for (const [en, vi] of r.text) assert.ok(en && vi, r.id);
   }
-  assert.equal(new Set(READINGS.map((r) => r.city)).size, 5);
+  assert.deepEqual(new Set(READINGS.map((r) => r.city)), new Set(ROUTE));
+});
+
+test('thành phố nào cũng đủ cảnh, món, cơ sở, quà; điều kiện mua vé đạt được bằng từ đã học', () => {
+  assert.deepEqual(CITIES.map((c) => c.id), ROUTE);
+  ROUTE.forEach((c, i) => {
+    assert.equal(SIGHTS[c].length, 5, c); assert.equal(DISHES[c].length, 5, c);
+    assert.equal(BUSINESSES[c].length, 2, c); assert.equal(SOUVENIRS[c].length, 3, c);
+    for (const g of SOUVENIRS[c]) { assert.equal(g.story.length, 4, g.id); assert.equal(new Set(g.q[1]).size, 3, g.id); assert.equal(g.q[2], 0, g.id); }
+    const city = CITIES[i];
+    if (i) { assert.ok(city.needWords < wordsUpTo(ROUTE[i - 1]).length, c); assert.ok(city.needWords > CITIES[i - 1].needWords && city.ticket > CITIES[i - 1].ticket, c); }
+  });
+  const all = [...Object.values(BUSINESSES).flat(), ...Object.values(SOUVENIRS).flat()].map((x) => x.id);
+  assert.equal(new Set(all).size, all.length, 'mã cơ sở, quà bị trùng');
+});
+
+// Tiến độ của người đang học là vị trí trong CURRICULUM: 194 mục của 5 thành phố đầu phải đứng yên
+test('bài cũ không bị dời chỗ, gốc từ học trước từ dùng nó', () => {
+  assert.equal(CURRICULUM.findIndex((id) => ITEM_CITY[id] === 'dublin'), 194);
+  assert.deepEqual(CURRICULUM.slice(194), TOPICS.flatMap((t) => t.ids));
+  const at = Object.fromEntries(CURRICULUM.map((id, i) => [id, i]));
+  for (const [k, r] of Object.entries(ROOTS)) for (const w of r.words) if (at[`w:${w}`] >= 194) assert.ok(at[`r:${k}`] < at[`w:${w}`], `${k} sau ${w}`);
+  for (const id of CURRICULUM.slice(194).filter((x) => x[0] === 'w')) for (const [form] of WORDS[id.slice(2)].parts || [])
+    if (`a:${form}` in at) assert.ok(at[`a:${form}`] < at[id], `${form} sau ${id}`);
 });
 
 test('nói đúng từng câu mẫu và câu trong bài đọc thì được 100%', () => {

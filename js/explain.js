@@ -2,6 +2,7 @@
 //  GIẢI THÍCH NGHĨA — vì sao các mảnh ghép lại ra nghĩa thật
 //  Nguồn: Etymonline (etymonline.com). Câu nào chỉ là mẹo tự nghĩ thì ghi "Mẹo".
 //  Thêm từ ghép mới trong WORDS thì phải thêm một dòng WHY (npm test kiểm tra).
+//  Từ của 8 chủ đề IELTS (js/ielts-words.js) để lời giải thích ngay cạnh từ, không nằm ở WHY.
 // =============================================================
 
 // Mỗi mảnh có thể có NHIỀU nghĩa. m: nghĩa; ex: [từ, cách ghép → nghĩa thật]
@@ -96,6 +97,42 @@ export const SENSES = {
   '-ship': { senses: [
     { m: 'mối quan hệ', ex: [['friendship', 'quan hệ bạn bè → tình bạn'], ['partnership', 'quan hệ đối tác → sự hợp tác']] },
     { m: 'tư cách', ex: [['membership', 'tư cách thành viên → thẻ hội viên']] }] },
+
+  // ---------- Thêm ở phần chủ đề IELTS ----------
+  'ad-': { senses: [{ m: 'tới, về phía', ex: [['attract', 'kéo về phía mình → thu hút'], ['access', 'đi tới được → tiếp cận'], ['affect', 'làm tới ai đó → ảnh hưởng đến']] }],
+    tell: 'Thấy đầu từ có at-, ac-, af- rồi lặp lại đúng chữ phụ âm đó (at-t, ac-c, af-f) thì thường là ad- đã đổi dạng.',
+    warn: 'Không phải từ nào mở đầu như vậy cũng có ad-: afford (đủ tiền) là từ gốc Anh cổ.' },
+  'en-': { senses: [
+    { m: 'làm cho', ex: [['enlarge', 'làm cho lớn → phóng to'], ['enrich', 'làm cho giàu → làm phong phú']] },
+    { m: 'đưa vào, ở trong', ex: [['encourage', 'đưa can đảm vào → khuyến khích'], ['environment', 'thứ trong vòng quanh mình → môi trường']] }],
+    tell: 'en- + TÍNH TỪ (large, rich) thường là "làm cho".' },
+  'sub-': { senses: [
+    { m: 'ở dưới, từ dưới', ex: [['subway', 'đường bên dưới → tàu điện ngầm'], ['sustain', 'đỡ từ dưới → duy trì'], ['subscribe', 'ký tên ở dưới → đăng ký']] },
+    { m: 'gần kề, cấp nhỏ hơn', ex: [['suburb', 'kề bên thành phố → ngoại ô'], ['subcontractor', 'nhà thầu cấp dưới → nhà thầu phụ']] }] },
+  'auto-': { senses: [{ m: 'tự, tự mình', ex: [['automatic', 'tự làm → tự động'], ['automobile', 'tự di chuyển → xe hơi']] }] },
+  'under-': { senses: [
+    { m: 'ở dưới', ex: [['underground', 'dưới mặt đất → ngầm'], ['underline', 'kẻ đường ở dưới → gạch chân']] },
+    { m: 'chưa đủ mức', ex: [['underestimate', 'ước tính chưa tới → đánh giá thấp'], ['underpaid', 'được trả chưa đủ → lương quá thấp']] }],
+    tell: 'Thử thay bằng over-: nếu ra được một cặp trái nghĩa (overpaid ↔ underpaid) thì là nghĩa "chưa đủ".',
+    warn: 'understand (hiểu) không phải "đứng dưới", đừng cố dịch từng mảnh.' },
+  '-ic': { senses: [{ m: 'thuộc về …, liên quan đến …', ex: [['economic', 'thuộc về kinh tế'], ['historic', 'gắn với lịch sử → có giá trị lịch sử'], ['scenic', 'thuộc về cảnh → có cảnh đẹp']] }],
+    warn: 'Một số từ đuôi -ic lại là danh từ: music, traffic, clinic.' },
+  '-ate': { senses: [
+    { m: 'làm, khiến cho (động từ)', ex: [['educate', 'dẫn dắt → giáo dục'], ['renovate', 'làm mới lại → cải tạo'], ['concentrate', 'gom về một tâm → tập trung']] },
+    { m: 'tính từ / danh từ', ex: [['private', 'riêng tư'], ['climate', 'khí hậu']] }],
+    tell: 'Đọc rõ /eɪt/ là động từ. Đọc nhẹ /ət/ là tính từ hoặc danh từ.' },
+  '-ity': { senses: [{ m: 'tính chất, tình trạng', ex: [['equality', 'tính bằng nhau → bình đẳng'], ['creativity', 'tính sáng tạo → óc sáng tạo'], ['majority', 'phần lớn hơn → đa số']] }] },
+  '-ness': { senses: [{ m: 'tình trạng, tính chất', ex: [['illness', 'tình trạng ốm → bệnh tật'], ['awareness', 'tình trạng nhận biết → nhận thức'], ['kindness', 'tính tử tế → lòng tốt']] }],
+    warn: 'business bây giờ là "việc kinh doanh", không ai hiểu là "tình trạng bận" nữa.' },
+  '-ous': { senses: [{ m: 'có nhiều …, mang tính …', ex: [['dangerous', 'nhiều mối nguy → nguy hiểm'], ['famous', 'có danh tiếng → nổi tiếng']] }] },
+  '-ize': { senses: [{ m: 'làm cho thành …, …hóa', ex: [['modernize', 'làm cho hiện đại → hiện đại hóa'], ['realize', 'thấy thành thật → nhận ra']] }],
+    warn: 'Đuôi -ize không phải lúc nào cũng là hậu tố: size (cỡ), prize (giải thưởng).' },
+  '-ly': { senses: [
+    { m: 'một cách … (trạng từ)', ex: [['rapidly', 'một cách nhanh → nhanh chóng'], ['slightly', 'một cách nhẹ → hơi, một chút']] },
+    { m: 'mang tính …; mỗi … (tính từ)', ex: [['friendly', 'như bạn bè → thân thiện'], ['daily', 'mỗi ngày → hằng ngày']] }],
+    tell: '-ly sau TÍNH TỪ (rapid, slight) là trạng từ. -ly sau DANH TỪ (friend, day) là tính từ.' },
+  '-ence': { senses: [{ m: 'sự, việc, điều', ex: [['difference', 'điều khác nhau → sự khác biệt'], ['evidence', 'điều nhìn ra được → bằng chứng']] }],
+    warn: 'fence (hàng rào), sentence (câu) không theo nghĩa này.' },
 };
 
 // Cầu nối: từ nghĩa ghép đi tới nghĩa thật như thế nào

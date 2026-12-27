@@ -326,3 +326,9 @@ select.gminput { width: 100%; min-height: 52px; font: inherit; font-size: 16px; 
 .ex-res { gap: 12px; } .ex-res .why { margin: 0; }
 .ex-kinds { display: grid; gap: 4px; } .ex-kinds > div { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); }
 .ex-words > div { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); } .ex-words > div > div { flex: 1; } .ex-words span { display: block; color: var(--sub-d); }
+
+/* Sổ từ: lộ trình từ vựng */
+.roadmap summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; min-height: 44px; cursor: pointer; }
+.roadmap .road { margin-top: 12px; }
+.roadmap .road small { color: var(--muted, #64748b); }
+.roadmap .road .progress { margin-top: 6px; }
