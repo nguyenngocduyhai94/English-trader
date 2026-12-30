@@ -8,6 +8,8 @@ import { READINGS } from '../js/readings.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems, passageItems } from '../js/translate.js';
 import { getPart } from '../js/ielts-logic.js';
+import { FAMILIES, PAIRS, pairQs } from '../js/word-groups.js';
+import { REFLEX, plain } from '../js/reflex.js';
 import { getLesson, lessonQs, answerOf } from '../js/grammar-logic.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -32,7 +34,7 @@ const old = (over = {}) => ({ v: 1, name: 'Cũ', createdAt: 1, coins: 1000, city
 const browser = await chromium.launch();
 const errors = [];
 async function open(state, opts = {}) {
-  const c = await browser.newContext({ viewport: { width: 393, height: 852 }, ...opts });
+  const c = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, ...opts });
   await c.route('**/w/api.php**', (r) => r.abort());
   await c.addInitScript(([k, s]) => { if (s && !localStorage.getItem(k)) localStorage.setItem(k, s); }, [KEY, state && JSON.stringify(state)]);
   const p = await c.newPage();
@@ -517,6 +519,76 @@ await step('7 thành phố mới: cảnh, món và quà nào cũng mở được
     await go(p, 'invest'); await shot(p, `invest-${c}`);
     await p.context().close();
   }
+});
+
+await step('vườn từ: học sớm một họ, luyện, rồi Khách sạn không dạy lại từ đã học', async () => {
+  const p = await open(old());
+  await shot(p, 'home-garden'); await go(p, 'garden'); assert.equal(await p.locator('[data-family]').count(), FAMILIES.length); await shot(p, 'garden');
+  await p.locator('[data-family=mit]').click(); await shot(p, 'family-new');
+  assert.equal(await p.locator('.branch').count(), 5);
+  await p.locator('[data-act=fam-learn]').click();
+  assert.match(await p.locator('.count').innerText(), /^1\/6/);
+  for (let i = 0; i < 6; i++) { if (i === 2) { await p.locator('[data-guess]').first().click(); await p.locator('[data-act=reveal]').click(); await shot(p, 'family-word'); await p.locator('[data-act=lesson-next]').click(); } else await card(p); }
+  let s = await saved(p);
+  assert.equal(s.cursor, 30); assert.equal(s.daily.learned, 6);
+  for (const x of ['r:mit', ...Object.keys(FAMILIES[0].words).map((w) => `w:${w}`)]) assert.ok(s.items[x], x);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(await p.locator('[data-ans]').count(), 4);
+    await p.locator('[data-ans]').first().click(); if (i === 0 || i === 7) await shot(p, `family-quiz${i}`);
+    await p.locator('[data-act=quiz-next]').click();
+  }
+  await p.getByText('Xong cả họ!').waitFor(); await shot(p, 'family-done');
+  await p.locator('[data-family=mit]').click(); await p.locator('[data-detail="w:submit"]').click(); await p.locator('.sheet .why').waitFor();
+  await p.locator('.sheet [data-act=sheet-close]').click(); await shot(p, 'family-known');
+  await p.locator('[data-act=fam-quiz]').click(); await p.locator('[data-ans]').first().waitFor();
+  await go(p, 'lesson'); assert.match(await p.locator('.count').innerText(), /^1\/4/);
+
+  // đã học hết hành trình trừ gốc mit và các từ của nó: chỉ học phần còn thiếu, xong thì hết bài
+  const at = CURRICULUM.indexOf('r:mit'), miss = ['w:emit', 'w:congestion'];
+  const items = Object.fromEntries(CURRICULUM.filter((id) => !miss.includes(id)).map((id) => [id, { box: 2, due: Date.now() + DAY, right: 2, wrong: 0, added: 1 }]));
+  const q = await open(old({ cursor: at, items, city: 'bali', visited: ROUTE }));
+  await go(q, 'lesson'); assert.match(await q.locator('.count').innerText(), /^1\/2/);
+  await card(q); await q.reload(); await go(q, 'lesson'); assert.match(await q.locator('.count').innerText(), /^2\/2/); await card(q);
+  s = await saved(q); assert.ok(miss.every((id) => s.items[id])); assert.equal(s.cursor, CURRICULUM.indexOf('w:congestion') + 1);
+  await go(q, 'lesson'); await q.getByText(`Bạn đã đi hết ${ROUTE.length} thành phố`).waitFor();
+});
+
+await step('cặp dễ nhầm: xem cách phân biệt, làm hết câu, chỉ thưởng phần hơn lần trước', async () => {
+  const p = await open(old());
+  await go(p, 'garden'); await p.locator('[data-tab=pair]').click(); await shot(p, 'pairs');
+  for (const P of PAIRS) {
+    await p.locator(`[data-pair=${P.id}]`).click(); assert.equal(await p.locator('.forms > div').count(), P.rows.length); await shot(p, `pair-${P.id}`);
+    await p.locator('[data-act=pair-go]').click();
+    for (let i = 0; i < P.q.length; i++) {
+      const text = await p.locator('.q-word').evaluate((e) => e.innerHTML.replace(/<span.*?<\/span>/, '___'));
+      const q = pairQs(P).find((x) => x.text === text.replace(/&amp;/g, '&'));
+      await p.locator('[data-popt]', { hasText: new RegExp(`^${q.answer}$`) }).click(); if (!i) await shot(p, `pair-${P.id}-q`);
+      await p.locator('[data-act=pair-next]').click();
+    }
+    assert.equal((await saved(p)).pairs[P.id].best, P.q.length); await go(p, 'pairs');
+  }
+  const c = (await saved(p)).coins; assert.equal(c, 1000 + 3 * PAIRS.reduce((n, x) => n + x.q.length, 0));
+  await p.locator('[data-pair=few]').click(); await p.locator('[data-act=pair-go]').click();
+  for (let i = 0; i < 7; i++) { await p.locator('[data-popt]').first().click(); await p.locator('[data-act=pair-next]').click(); }
+  assert.equal((await saved(p)).coins, c); assert.equal((await saved(p)).pairs.few.best, 7);
+});
+
+await step('game phản xạ: xếp đúng, xếp sai thì đồng hồ dừng, hết giờ có tổng kết và kỷ lục', async () => {
+  const p = await open(old({ items: {}, cursor: 0 }));
+  await go(p, 'games'); await p.locator('[data-game=reflex]').click();
+  const all = Object.values(REFLEX).flat();
+  const now = async () => { const t = (await p.locator('.q-word').innerText()).trim(); return all.find((r) => plain(r) === t); };
+  const put = async (t) => p.locator('[data-rtile]:not([disabled])').filter({ hasText: new RegExp(`^${t.replace(/[?]/g, '\\?')}$`) }).first().click();
+  let r = await now(); await put(r[2][0]); await p.locator('[data-rback="0"]').click(); assert.equal(await p.locator('[data-rback]').count(), 0); await shot(p, 'reflex');
+  for (const t of r[2]) await put(t);
+  await p.locator('.fb.ok').waitFor(); await p.locator('[data-rtile]').first().waitFor();
+  r = await now(); for (const t of [r[3][0], ...r[2].slice(1)]) await put(t);
+  await p.locator('.fb.bad').waitFor(); await shot(p, 'reflex-bad');
+  const left = await p.locator('#speedleft').innerText(); await p.waitForTimeout(1300); assert.equal(await p.locator('#speedleft').innerText(), left);
+  await p.locator('[data-act=reflex-next]').click();
+  await p.evaluate(() => { const real = Date.now; Date.now = () => real() + 95e3; });
+  await p.getByText('Kỷ lục mới').waitFor(); await p.getByText('Đúng 1/2').waitFor(); await shot(p, 'reflex-end');
+  assert.equal((await saved(p)).reflex, 1);
 });
 
 await step('chạy được khi mất mạng', async () => {

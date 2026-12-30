@@ -37,6 +37,8 @@ export function freshState(name) {
     micFix: true,
     gram: { done: {}, q: {} }, // ngữ pháp: done[bài] = { best, last }; q['bài.số'] = { ok: lần gần nhất đúng?, last, paid }
     exam: { done: {}, draft: {} }, // phòng thi: done[phần] = { best, right, total, n: số lần nộp, last }; draft[phần] = { ans, secs, plays, seed }
+    pairs: {},              // cặp từ dễ nhầm: id -> { best, last }
+    reflex: 0,              // game phản xạ: số câu đúng cao nhất một lượt
     kbMic: false,           // micro trong app không chạy, nói qua bàn phím iPhone
     noHaggle: null,         // món đã mặc cả hụt trong phiên chợ này: { session, keys }
     srsFixed: true,
@@ -65,6 +67,7 @@ function migrate() {
   if (!state.micFix) { state.kbMic = false; state.micFix = true; }
   state.gram = state.gram || { done: {}, q: {} };
   state.exam = state.exam || { done: {}, draft: {} };
+  state.pairs = state.pairs || {}; state.reflex = state.reflex || 0;
   recoverLostItems();
   if (!state.srsFixed) { clampTravelBoxes(); state.srsFixed = true; }
 }

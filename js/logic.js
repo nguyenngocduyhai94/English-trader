@@ -21,6 +21,8 @@ const NEAR = [
   ['w:invent', 'w:invention', 'w:innovation', 'w:discover'], ['w:device', 'w:equipment', 'w:facility'], ['w:access', 'w:accessible'], ['w:connect', 'w:connection'], ['w:upgrade', 'w:improve', 'w:modernize', 'w:renovate'],
   ['w:government', 'w:authority'], ['w:differ', 'w:difference', 'w:compare', 'w:similarity'], ['w:predict', 'w:prediction', 'w:estimate'], ['w:percentage', 'w:proportion'], ['w:urban', 'w:suburb', 'w:neighborhood'],
   ['w:traffic', 'w:congestion', 'w:vehicle', 'w:commute'], ['w:journey', 'w:adventure', 'w:destination'], ['w:scenic', 'w:landscape'], ['w:historic', 'w:ancient'], ['w:event', 'w:festival'], ['w:fuel', 'w:energy', 'w:resource'],
+  // Họ từ
+  ['w:remit', 'w:pay', 'w:payment', 'w:repay', 'w:refund'], ['w:transmit', 'w:transfer', 'w:infect', 'w:infection'], ['w:admit', 'w:access', 'w:accessible'], ['w:compose', 'w:create'], ['w:recess', 'w:holiday'],
 ];
 const NEAR_OF = {};
 for (const g of NEAR) for (const id of g) (NEAR_OF[id] = NEAR_OF[id] || new Set()) && g.forEach((x) => NEAR_OF[id].add(x));
