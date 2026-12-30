@@ -1,20 +1,8 @@
 // =============================================================
-//  VƯỜN TỪ: họ từ cùng gốc và các cặp từ dễ nhầm (ví dụ tự soạn)
-//  FAMILIES chỉ gom nhóm, nội dung từng từ nằm ở WORDS.
+//  TỪ DỄ NHẦM: mục cuối của Trường học (ví dụ tự soạn)
 //  PAIRS: q = [câu có ___, dịch cả câu, đáp án, vì sao, lựa chọn riêng (nếu khác words)].
 //  Mỗi câu phải có ngữ cảnh đủ rõ để chỉ một đáp án đúng.
 // =============================================================
-export const FAMILIES = [
-  { root: 'mit', icon: '📮', name: 'Họ MIT: gửi đi', idea: 'Cứ thấy mit là nghĩ tới bưu điện. Tiền tố cho biết gửi đi hướng nào.',
-    words: { emit: '🏭💨', admit: '🚪🙋', transmit: '📡📺', remit: '💸🏠', submit: '📄👩‍💼' } },
-  { root: 'cess', icon: '🚶', name: 'Họ CESS: bước đi', idea: 'Cứ thấy cess là nghĩ tới bước chân. Tiền tố cho biết đi hướng nào.',
-    words: { access: '🔑🚪', process: '👣➡️', excess: '🧳⚖️', recess: '🏫⚽', success: '🏁🏆' } },
-  { root: 'spect', icon: '👀', name: 'Họ SPECT: nhìn', idea: 'Cứ thấy spect là nghĩ tới đôi mắt. Tiền tố cho biết mắt nhìn hướng nào.',
-    words: { inspect: '🔍🎒', respect: '🙇👴', aspect: '🎲👁️', perspective: '🪟🌄', prospect: '🔭🌅' } },
-  { root: 'pos', icon: '📦', name: 'Họ POS: đặt xuống', idea: 'Cứ thấy pos hay pose là nghĩ tới bàn tay đặt đồ. Tiền tố cho biết đặt ở đâu.',
-    words: { compose: '🎼🎹', deposit: '💵🏦', expose: '☀️🧴', oppose: '🙅📢', propose: '💍🧎' } },
-];
-
 export const PAIRS = [
   { id: 'look', icon: '👀', name: 'see · look · watch · view', sub: 'Đều là nhìn, khác ở chủ ý', words: ['see', 'look', 'watch', 'view'],
     rows: [
@@ -98,6 +86,3 @@ export const PAIRS = [
 ];
 export const getPair = (id) => PAIRS.find((x) => x.id === id);
 export const pairQs = (P) => P.q.map(([text, vi, answer, why, opts]) => ({ text, vi, answer, why, opts: opts || P.words, full: text.replace(/(^|[.!?] )___/, (_, a) => a + answer[0].toUpperCase() + answer.slice(1)).replace('___', answer) }));
-
-// Câu mẫu của một từ, bỏ trống đúng từ đó
-export const clozeOf = (w) => w.ex[0].replace(new RegExp(`\\b${w.word}\\b`, 'i'), '___');
