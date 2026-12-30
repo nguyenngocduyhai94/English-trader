@@ -1,24 +1,44 @@
-// Vườn từ và câu của game phản xạ. Chạy: npm test
+// Cách dạy từ, từ dễ nhầm và câu của game phản xạ. Chạy: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { WORDS, ROOTS, CURRICULUM } from '../js/data.js';
+import { WORDS, ROOTS, AFFIXES, CURRICULUM, LEARN_ORDER, ANCHOR, ITEM_CITY, ROUTE } from '../js/data.js';
 import { IPA } from '../js/ipa.js';
-import { FAMILIES, PAIRS, pairQs, clozeOf } from '../js/word-groups.js';
+import { PAIRS, pairQs } from '../js/word-groups.js';
+import { STORIES } from '../js/stories.js';
+import { ROOT_ART, moveOf, picOf, sceneSvg, prefixScene, hookOf, rootKeyOf, keyMarks } from '../js/teach.js';
 import { REFLEX, plain, askOf, reflexDeck } from '../js/reflex.js';
 
-test('họ từ: đủ 5 từ có đúng gốc, có trong lộ trình, câu mẫu đục lỗ được', () => {
-  for (const f of FAMILIES) {
-    const ws = Object.keys(f.words); assert.equal(ws.length, 5);
-    assert.ok(CURRICULUM.includes(`r:${f.root}`));
-    for (const x of ws) {
-      const w = WORDS[x]; assert.ok(ROOTS[f.root].words.includes(x), x); assert.ok(CURRICULUM.includes(`w:${x}`), x);
-      assert.ok(w.parts[1][0].startsWith(f.root), x); assert.equal(w.parts[0][2], 'prefix', x);
-      assert.equal(clozeOf(w).split('___').length, 2, x);
-      assert.ok(!ws.some((y) => clozeOf(w).includes(y)), `${x}: câu lộ từ khác cùng họ`);
-    }
-    assert.equal(new Set(ws.map((x) => WORDS[x].meaning)).size, 5);
+test('từ nào cũng có chuyện nhỏ; cụm tiếng Anh chứa đúng từ; từ học thuộc không lộ nghĩa trước khi đoán', () => {
+  assert.deepEqual(Object.keys(STORIES).sort(), Object.keys(WORDS).sort());
+  for (const [id, x] of Object.entries(STORIES)) {
+    const w = WORDS[id];
+    assert.ok(x.pic && x.tale && x.en && x.vi, id); assert.ok(x.tale.split(/\s+/).length <= 30, `${id}: chuyện dài quá`);
+    assert.match(x.en, new RegExp(w.word.replace(/[ey]$/, ''), 'i'), id);
+    if (w.memorize) for (const m of w.meaning.replace(/\([^)]*\)/g, '').split(/[;,]/).map((t) => t.trim()).filter(Boolean)) assert.ok(!x.tale.toLowerCase().includes(m), `${id}: lộ "${m}"`);
   }
+});
+
+test('gốc nào cũng có hình và câu hỏi mở đầu; từ ghép nào cũng vẽ được hình', () => {
+  assert.deepEqual(Object.keys(ROOT_ART).sort(), Object.keys(ROOTS).sort());
+  for (const k of Object.keys(ROOTS)) {
+    const h = hookOf(k); if (h.pair) { assert.notEqual(h.pair[0][1], h.pair[1][1], k); for (const [x] of h.pair) assert.ok(ROOTS[k].words.includes(x), `${k}: ${x}`); }
+    for (const x of ROOTS[k].words) assert.ok(WORDS[x] && rootKeyOf(x), x);
+  }
+  for (const w of Object.values(WORDS).filter((x) => x.parts)) {
+    for (const p of w.parts) { if (p[2] === 'prefix') assert.ok(moveOf(p), `${w.id} ${p[0]}`); if (p[2] === 'root') assert.ok(picOf(p[0]), `${w.id} ${p[0]}`); }
+    assert.ok(!/undefined|NaN/.test(sceneSvg(w)), w.id);
+  }
+  for (const a of Object.values(AFFIXES)) assert.equal(prefixScene(a) !== '', a.kind === 'prefix', a.form);
+  assert.equal(keyMarks('Tiền ĐI RA khỏi ví.', (x) => x), 'Tiền <mark class="key">đi ra</mark> khỏi ví.');
+});
+
+test('từ thêm sau học chen ngay sau anh em cùng gốc, không mất mục nào, gốc vẫn học trước từ', () => {
+  assert.deepEqual([...LEARN_ORDER].sort(), [...CURRICULUM].sort());
+  assert.deepEqual(LEARN_ORDER.filter((id) => !ANCHOR[id]), CURRICULUM.slice(0, CURRICULUM.length - Object.keys(ANCHOR).length));
+  const at = Object.fromEntries(LEARN_ORDER.map((id, i) => [id, i]));
+  for (const id of Object.keys(ANCHOR)) if (id.startsWith('w:')) for (const [k, r] of Object.entries(ROOTS)) if (r.words.includes(id.slice(2))) assert.ok(at[`r:${k}`] < at[id], `${k} sau ${id}`);
+  let city = 0; for (const id of LEARN_ORDER) { const c = ROUTE.indexOf(ITEM_CITY[id]); assert.ok(c >= city, id); city = c; }
 });
 
 test('cặp dễ nhầm: mỗi câu một chỗ trống, đáp án nằm trong lựa chọn, từ nào cũng được hỏi', () => {
@@ -51,5 +71,5 @@ test('câu mới có đủ IPA; tệp mới có trong bộ nhớ ngoại tuyến
   const miss = new Set(texts.join(' ').toLowerCase().split(/[^a-z']+/).filter((w) => w && !has(w)));
   assert.deepEqual([...miss], []);
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  for (const f of ['word-groups', 'reflex']) assert.ok(sw.includes(`./js/${f}.js`));
+  for (const f of ['word-groups', 'reflex', 'stories', 'teach']) assert.ok(sw.includes(`./js/${f}.js`));
 });

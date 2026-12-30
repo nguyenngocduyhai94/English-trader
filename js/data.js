@@ -297,6 +297,9 @@ const BANGKOK = [
 Object.assign(AFFIXES, AFFIXES2, AFFIXES3);
 Object.assign(ROOTS, ROOTS2, ROOTS3);
 Object.assign(WORDS, WORDS2, WORDS3);
+// Từ mới thêm sau của các gốc cũ
+const MORE = { port: 'support', serv: 'observe', fer: 'offer prefer refer differ', act: 'active react interact', go: 'transit', duct: 'introduce', tract: 'attract attraction extract distract', vis: 'provide revise', sign: 'design assign' };
+for (const [k, ws] of Object.entries(MORE)) ROOTS[k].words.push(...ws.split(' '));
 for (const [id, a] of Object.entries(AFFIXES)) Object.assign(a, SENSES[id]);
 for (const [id, w] of Object.entries(WORDS)) {
   w.id = id;
@@ -314,8 +317,23 @@ export const ITEM_CITY = {}, ITEM_TOPIC = {};
 for (const c of ROUTE) for (const id of PER_CITY[c]) ITEM_CITY[id] = c;
 for (const t of TOPICS) for (const id of t.ids) ITEM_TOPIC[id] = t;
 export { TOPICS };
-// Các từ học được cho tới hết một thành phố. Bài đọc của thành phố nào chỉ đòi từ tới đó.
-export const wordsUpTo = (city) => CURRICULUM.filter((id) => id.startsWith('w:') && ROUTE.indexOf(ITEM_CITY[id]) <= ROUTE.indexOf(city)).map((id) => WORDS[id.slice(2)].word);
+
+// ---------- Từ thêm sau học chen ngay sau anh em cùng gốc ----------
+// CURRICULUM không được chèn vào giữa (cursor của người đang học sẽ lệch), nên từ mới nằm cuối và FOLLOW ghi chỗ chen vào.
+const FOLLOW = {
+  'w:porter': 'w:support', 'w:preserve': 'w:observe', 'w:transfer': 'w:offer w:prefer w:refer', 'w:transaction': 'w:active w:react w:interact', 'w:exit': 'w:transit',
+  'w:expensive': 'r:cept w:receive w:reception w:accept w:except', 'w:changeable': 'r:vert w:convert w:reverse w:advertise', 'w:conductor': 'w:introduce', 'w:tractor': 'w:extract w:distract',
+  'w:compartment': 'r:ject w:project w:reject w:inject w:object', 'w:visible': 'w:provide w:revise', 'w:photographer': 'r:clud w:include w:exclude w:conclude', 'w:signature': 'w:design w:assign r:press w:express w:impress w:depress w:pressure',
+  'w:investment': 'r:rupt w:interrupt w:bankrupt w:disrupt w:erupt', 'w:inspect': 'w:aspect w:perspective w:prospect', 'w:emission': 'w:admit w:transmit w:remit w:submit',
+  'w:accessible': 'w:excess w:recess w:success', 'w:process': 'r:pos w:compose w:deposit w:expose w:oppose w:propose', 'w:inform': 'w:uniform w:reform',
+};
+export const ANCHOR = {}; // từ học chen -> mục đứng ngay trước nó
+for (const [at, s] of Object.entries(FOLLOW)) for (const id of s.split(' ')) { ANCHOR[id] = at; ITEM_CITY[id] = ITEM_CITY[at]; }
+// Thứ tự học thật sự
+export const LEARN_ORDER = CURRICULUM.filter((id) => !ANCHOR[id]).flatMap((id) => [id, ...(FOLLOW[id] ? FOLLOW[id].split(' ') : [])]);
+
+// Các từ học được cho tới hết một thành phố (không tính từ học chen, để bài đọc đang mở không bị khóa lại).
+export const wordsUpTo = (city) => CURRICULUM.filter((id) => !ANCHOR[id] && id.startsWith('w:') && ROUTE.indexOf(ITEM_CITY[id]) <= ROUTE.indexOf(city)).map((id) => WORDS[id.slice(2)].word);
 
 // ---------- Game: thành phố & hàng hóa ----------
 export const CITIES = [

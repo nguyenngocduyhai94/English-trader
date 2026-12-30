@@ -3,12 +3,12 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { CURRICULUM, WORDS, ROUTE, CITIES, ITEM_CITY } from '../js/data.js';
+import { CURRICULUM, LEARN_ORDER, ANCHOR, WORDS, ROUTE, CITIES, ITEM_CITY } from '../js/data.js';
 import { READINGS } from '../js/readings.js';
 import { LEVELS } from '../js/translations.js';
 import { levelItems, passageItems } from '../js/translate.js';
 import { getPart } from '../js/ielts-logic.js';
-import { FAMILIES, PAIRS, pairQs } from '../js/word-groups.js';
+import { PAIRS, pairQs } from '../js/word-groups.js';
 import { REFLEX, plain } from '../js/reflex.js';
 import { getLesson, lessonQs, answerOf } from '../js/grammar-logic.js';
 
@@ -60,11 +60,13 @@ await step('bỏ dở bài thì học tiếp đúng thẻ; bỏ dở kiểm tra 
   await p.reload(); await go(p, 'lesson');
   assert.match(await p.locator('.count').innerText(), /^5\/10/);
   for (let i = 0; i < 6; i++) await card(p);
+  if (await p.locator('[data-act=recap-go]').count()) await p.locator('[data-act=recap-go]').click();
   await p.locator('[data-ans]').first().click();
   await p.reload();
   const s = await saved(p);
-  assert.equal(s.cursor, 40); assert.equal(s.lesson, null);
-  assert.ok(CURRICULUM.slice(0, 40).every((id) => s.items[id]));
+  const had = new Set(CURRICULUM.slice(0, 30)), next = LEARN_ORDER.filter((id) => !had.has(id)).slice(0, 10);
+  assert.equal(s.lesson, null); assert.ok(next.every((id) => s.items[id])); assert.equal(Object.keys(s.items).length, 40);
+  assert.equal(s.cursor, CURRICULUM.findIndex((id) => !s.items[id]));
 });
 
 await step('tiến độ bản cũ: tìm lại từ mất, báo một lần, xu và chuỗi giữ nguyên', async () => {
@@ -495,7 +497,7 @@ await step('phòng thi: mức 3 có ghép tiêu đề, không tràn ngang trên 
 const upTo = (city, over = {}) => {
   const n = CURRICULUM.findIndex((id) => ITEM_CITY[id] === city), at = ROUTE.indexOf(city);
   return old({ cursor: n, coins: 20000, city: ROUTE[at - 1], visited: ROUTE.slice(0, at),
-    items: Object.fromEntries(CURRICULUM.slice(0, n).map((id) => [id, { box: 3, due: Date.now() + DAY, right: 3, wrong: 0, added: Date.now() - 9 * DAY }])), ...over });
+    items: Object.fromEntries(LEARN_ORDER.filter((id) => ROUTE.indexOf(ITEM_CITY[id]) < at).map((id) => [id, { box: 3, due: Date.now() + DAY, right: 3, wrong: 0, added: Date.now() - 9 * DAY }])), ...over });
 };
 
 await step('thành phố mới: mua vé Dublin, học từ theo chủ đề, đủ cảnh, món, chợ, quà', async () => {
@@ -521,41 +523,58 @@ await step('7 thành phố mới: cảnh, món và quà nào cũng mở được
   }
 });
 
-await step('vườn từ: học sớm một họ, luyện, rồi Khách sạn không dạy lại từ đã học', async () => {
-  const p = await open(old());
-  await shot(p, 'home-garden'); await go(p, 'garden'); assert.equal(await p.locator('[data-family]').count(), FAMILIES.length); await shot(p, 'garden');
-  await p.locator('[data-family=mit]').click(); await shot(p, 'family-new');
-  assert.equal(await p.locator('.branch').count(), 5);
-  await p.locator('[data-act=fam-learn]').click();
-  assert.match(await p.locator('.count').innerText(), /^1\/6/);
-  for (let i = 0; i < 6; i++) { if (i === 2) { await p.locator('[data-guess]').first().click(); await p.locator('[data-act=reveal]').click(); await shot(p, 'family-word'); await p.locator('[data-act=lesson-next]').click(); } else await card(p); }
-  let s = await saved(p);
-  assert.equal(s.cursor, 30); assert.equal(s.daily.learned, 6);
-  for (const x of ['r:mit', ...Object.keys(FAMILIES[0].words).map((w) => `w:${w}`)]) assert.ok(s.items[x], x);
-  for (let i = 0; i < 10; i++) {
-    assert.equal(await p.locator('[data-ans]').count(), 4);
-    await p.locator('[data-ans]').first().click(); if (i === 0 || i === 7) await shot(p, `family-quiz${i}`);
-    await p.locator('[data-act=quiz-next]').click();
-  }
-  await p.getByText('Xong cả họ!').waitFor(); await shot(p, 'family-done');
-  await p.locator('[data-family=mit]').click(); await p.locator('[data-detail="w:submit"]').click(); await p.locator('.sheet .why').waitFor();
-  await p.locator('.sheet [data-act=sheet-close]').click(); await shot(p, 'family-known');
-  await p.locator('[data-act=fam-quiz]').click(); await p.locator('[data-ans]').first().waitFor();
-  await go(p, 'lesson'); assert.match(await p.locator('.count').innerText(), /^1\/4/);
+await step('bài học kiểu mới: câu hỏi mở đầu, hình, đoán, chuyện nhỏ, ôn cả họ rồi mới kiểm tra', async () => {
+  const from = CURRICULUM.indexOf('r:port'), items = Object.fromEntries(CURRICULUM.slice(0, from).map((id) => [id, { box: 2, due: Date.now() + DAY, right: 2, wrong: 0, added: 1 }]));
+  const p = await open(old({ cursor: from, items }));
+  await go(p, 'home'); assert.equal(await p.locator('[data-go=garden]').count(), 0); await shot(p, 'home-114');
+  await go(p, 'lesson'); await p.locator('.hook').waitFor(); await p.waitForTimeout(600); await shot(p, 'hook');
+  await p.locator('[data-act=reveal]').click(); await p.locator('.kin').waitFor(); await p.waitForTimeout(600); await shot(p, 'root');
+  await p.locator('[data-act=lesson-next]').click();
+  await p.locator('.scene').waitFor(); await p.waitForTimeout(3200); await shot(p, 'word-1');
+  await p.locator('[data-guess]').first().click(); assert.equal(await p.locator('.scene.still').count(), 1);
+  await p.locator('[data-act=reveal]').click(); await p.locator('.why mark.key').first().waitFor(); assert.equal(await p.locator('.story').count(), 1); await p.waitForTimeout(1100); await shot(p, 'word-2');
+  await p.locator('[data-act=lesson-next]').click();
+  const n = +(await p.locator('.count').innerText()).match(/\/(\d+)/)[1];
+  for (let i = 2; i < n; i++) await card(p);
+  assert.ok(Object.keys((await saved(p)).items).length === from + n, 'phải lưu trước khi ôn');
+  await p.locator('.recap').first().waitFor(); assert.equal(await p.locator('.rc span', { hasText: /^\?$/ }).count(), await p.locator('.rc').count());
+  await p.locator('[data-recap]').first().click(); assert.notEqual(await p.locator('.rc span').first().innerText(), '?'); await shot(p, 'recap');
+  await p.locator('[data-act=recap-go]').click();
+  for (let i = 0; i < n; i++) { assert.equal(await p.locator('[data-ans]').count(), 4); await p.locator('[data-ans]').first().click(); await p.locator('.fb').waitFor(); if (!i) await shot(p, 'quiz-114'); await p.locator('[data-act=quiz-next]').click(); }
+  await p.getByText('Xong bài!').waitFor();
+});
 
-  // đã học hết hành trình trừ gốc mit và các từ của nó: chỉ học phần còn thiếu, xong thì hết bài
-  const at = CURRICULUM.indexOf('r:mit'), miss = ['w:emit', 'w:congestion'];
-  const items = Object.fromEntries(CURRICULUM.filter((id) => !miss.includes(id)).map((id) => [id, { box: 2, due: Date.now() + DAY, right: 2, wrong: 0, added: 1 }]));
-  const q = await open(old({ cursor: at, items, city: 'bali', visited: ROUTE }));
-  await go(q, 'lesson'); assert.match(await q.locator('.count').innerText(), /^1\/2/);
-  await card(q); await q.reload(); await go(q, 'lesson'); assert.match(await q.locator('.count').innerText(), /^2\/2/); await card(q);
-  s = await saved(q); assert.ok(miss.every((id) => s.items[id])); assert.equal(s.cursor, CURRICULUM.indexOf('w:congestion') + 1);
+await step('từ học thuộc: nghe chuyện, đoán, rồi mới hiện nghĩa', async () => {
+  const at = CURRICULUM.findIndex((id) => id.startsWith('w:') && WORDS[id.slice(2)].memorize), w = WORDS[CURRICULUM[at].slice(2)];
+  const p = await open(old({ cursor: at, items: Object.fromEntries(CURRICULUM.slice(0, at).map((id) => [id, { box: 2, due: Date.now() + DAY, right: 2, wrong: 0, added: 1 }])) }));
+  await go(p, 'lesson'); await p.locator('.story').waitFor(); assert.equal(await p.locator('.story .vi').count(), 0); await p.waitForTimeout(1000); await shot(p, 'memo-1');
+  await p.locator('[data-guess]').first().click(); await p.locator('[data-act=reveal]').click();
+  assert.equal(await p.locator('.mean-big b').innerText(), w.meaning); assert.equal(await p.locator('.story .vi').count(), 1); await p.waitForTimeout(1000); await shot(p, 'memo-2');
+});
+
+await step('từ mới: người đã học qua chỗ đó được học bù ngay; từ học sớm ở Vườn từ bản cũ không học lại', async () => {
+  const rec = { box: 2, due: Date.now() + DAY, right: 2, wrong: 0, added: 1 }, cur = CURRICULUM.indexOf('w:exit') + 5;
+  const items = Object.fromEntries([...CURRICULUM.slice(0, cur), 'r:mit', 'w:emit', 'w:submit'].map((id) => [id, rec]));
+  const p = await open(old({ cursor: cur, items })); const seen = [];
+  await go(p, 'lesson');
+  const late = LEARN_ORDER.filter((id) => ANCHOR[id] && items[ANCHOR[id].startsWith('w:') ? ANCHOR[id] : ''] && !items[id]);
+  assert.ok(late.length >= 5); assert.match(await p.locator('.count').innerText(), /^1\/10/);
+  for (let i = 0; i < 10; i++) { seen.push(await p.locator('h1.word, .hook h2 em').first().innerText()); await card(p); }
+  const s = await saved(p); assert.equal(s.daily.learned, 10); assert.ok(late.slice(0, 5).every((id) => s.items[id]), seen.join());
+  assert.ok(CURRICULUM.slice(0, s.cursor).every((id) => s.items[id])); assert.ok(!seen.includes('submit'));
+
+  // gần hết hành trình: chỉ học phần còn thiếu, bỏ dở thì học tiếp đúng thẻ
+  const miss = ['w:emit', 'w:congestion', 'w:erupt'];
+  const q = await open(old({ cursor: CURRICULUM.indexOf('w:emit'), items: Object.fromEntries(CURRICULUM.filter((id) => !miss.includes(id)).map((id) => [id, rec])), city: 'bali', visited: ROUTE }));
+  await go(q, 'lesson'); assert.match(await q.locator('.count').innerText(), /^1\/3/);
+  await card(q); await q.reload(); await go(q, 'lesson'); assert.match(await q.locator('.count').innerText(), /^2\/3/); await card(q); await card(q);
+  const e = await saved(q); assert.ok(miss.every((id) => e.items[id])); assert.equal(e.cursor, CURRICULUM.length);
   await go(q, 'lesson'); await q.getByText(`Bạn đã đi hết ${ROUTE.length} thành phố`).waitFor();
 });
 
 await step('cặp dễ nhầm: xem cách phân biệt, làm hết câu, chỉ thưởng phần hơn lần trước', async () => {
   const p = await open(old());
-  await go(p, 'garden'); await p.locator('[data-tab=pair]').click(); await shot(p, 'pairs');
+  await go(p, 'pairs'); await shot(p, 'pairs');
   for (const P of PAIRS) {
     await p.locator(`[data-pair=${P.id}]`).click(); assert.equal(await p.locator('.forms > div').count(), P.rows.length); await shot(p, `pair-${P.id}`);
     await p.locator('[data-act=pair-go]').click();

@@ -2,7 +2,7 @@
 
 Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài được lên màn hình chính iPhone.
 
-- Học từ vựng theo **tiền tố → hậu tố → gốc từ**, đoán nghĩa trước rồi xem phân tích.
+- Học từ vựng theo **tiền tố → hậu tố → gốc từ**, mỗi gốc mở đầu bằng một câu hỏi, mỗi từ có hình minh họa, đoán nghĩa rồi xem vì sao và một chuyện nhỏ ngoài đời; cuối bài ôn lại cả họ.
 - IPA giọng Mỹ (theo Cambridge Dictionary US), nguồn gốc từ theo Etymonline.
 - Ôn tập ngắt quãng (hộp Leitner), nhiệm vụ ngày 10 phút, chuỗi ngày học.
 - Game: buôn bán ở chợ, mặc cả bằng tiếng Anh, mua vé bay sang thành phố mới.
@@ -25,7 +25,9 @@ Web app (PWA) học tiếng Anh du lịch + kinh tế cho người Việt, cài 
 - `js/grammar-logic.js` — chấm câu ngữ pháp, chọn câu ôn trộn.
 - `js/ielts.js` — đề Đọc và Nghe theo topic IELTS (tự soạn, không chép đề thật).
 - `js/ielts-logic.js` — chấm đề, xáo đáp án, gợi ý đề kế tiếp.
-- `js/word-groups.js` — Vườn từ: họ từ cùng gốc và các cặp từ dễ nhầm.
+- `js/word-groups.js` — các cặp từ dễ nhầm (mục cuối của Trường học).
+- `js/teach.js` — cách dạy từ: câu hỏi mở đầu và hình của từng gốc, hình chuyển động vẽ theo tiền tố.
+- `js/stories.js` — tình huống đời thường cho từng từ. Thêm từ mới thì phải thêm một dòng ở đây.
 - `js/reflex.js` — câu cho game phản xạ đặt câu hỏi.
 - `tools/make-ipa.mjs` — bổ sung IPA vào `js/ipa.js` khi thêm câu mẫu, bài đọc, bài dịch hoặc bài ngữ pháp mới.
 - `js/app.js` — giao diện.
