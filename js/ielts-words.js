@@ -50,20 +50,21 @@ export const AFFIXES3 = {
 
 export const ROOTS3 = {
   vent:  { form: 'vent', meaning: 'đến', origin: 'Latin "venire / ventus" (đến).', trap: 'Bẫy: "vent" đứng một mình (lỗ thông gió) là từ KHÁC, từ Latin "ventus" (gió).', words: ['adventure', 'event', 'prevent', 'invent'] },
-  spect: { form: 'spect', meaning: 'nhìn', origin: 'Latin "specere" (nhìn).', words: ['respect', 'inspect'] },
+  spect: { form: 'spect', meaning: 'nhìn', origin: 'Latin "specere" (nhìn).', words: ['respect', 'inspect', 'aspect', 'perspective', 'prospect'] },
   pet:   { form: 'pet', meaning: 'cố giành, nhắm tới', origin: 'Latin "petere" (tìm kiếm, cố giành lấy).', trap: 'Bẫy: "pet" (thú cưng) không liên quan gì tới gốc này.', words: ['compete', 'competition', 'competitive'] },
   sum:   { form: 'sum', meaning: 'lấy', origin: 'Latin "sumere" (lấy).', trap: 'Bẫy: "sum" (tổng số) là gốc khác, từ Latin "summa".', words: ['consume', 'consumer'] },
   mot:   { form: 'mot / mob', meaning: 'di chuyển', origin: 'Latin "movere" (di chuyển).', trap: 'Cùng họ: motor (động cơ), motion (chuyển động), mobile (di động).', words: ['promote', 'promotion', 'automobile'] },
   tain:  { form: 'tain', meaning: 'giữ, nắm', origin: 'Latin "tenere" (giữ, nắm).', trap: 'Cùng họ: contain (chứa), container (thùng chứa) đã học ở Thượng Hải.', words: ['sustain', 'sustainable', 'maintain'] },
   tect:  { form: 'tect', meaning: 'che, phủ', origin: 'Latin "tegere / tectus" (che phủ).', words: ['protect', 'protection'] },
-  mit:   { form: 'mit / miss', meaning: 'gửi, thả ra', origin: 'Latin "mittere / missus" (gửi, thả ra).', words: ['emit', 'emission'] },
+  mit:   { form: 'mit / miss', meaning: 'gửi, thả ra', origin: 'Latin "mittere / missus" (gửi, thả ra).', words: ['emit', 'emission', 'admit', 'transmit', 'remit', 'submit'] },
   grad:  { form: 'grad', meaning: 'bậc, bước', origin: 'Latin "gradus" (bậc thang, bước đi).', trap: 'Cùng họ: grade (lớp, bậc điểm), degree (bằng cấp, độ).', words: ['graduate', 'upgrade', 'gradually'] },
   tend:  { form: 'tend', meaning: 'căng ra, vươn tới', origin: 'Latin "tendere" (kéo căng, vươn).', words: ['attend', 'extend'] },
   struct:{ form: 'struct', meaning: 'xây, xếp chồng', origin: 'Latin "struere / structus" (xếp chồng, xây).', words: ['instruct', 'instruction', 'construct', 'construction', 'structure', 'infrastructure'] },
   scrib: { form: 'scribe / script', meaning: 'viết', origin: 'Latin "scribere / scriptus" (viết).', words: ['describe', 'prescribe', 'prescription', 'subscribe'] },
   fect:  { form: 'fect', meaning: 'làm', origin: 'Latin "facere / factus" (làm), khi ghép thì thành -fect.', trap: 'Cùng họ: factory (nơi làm ra hàng) đã học ở Thượng Hải.', words: ['infect', 'infection', 'effect', 'affect', 'effective', 'infectious'] },
   nov:   { form: 'nov', meaning: 'mới', origin: 'Latin "novus" (mới).', words: ['innovation', 'innovative', 'renovate'] },
-  cess:  { form: 'cess', meaning: 'đi', origin: 'Latin "cedere / cessus" (đi, nhường bước).', words: ['access', 'accessible', 'process'] },
+  cess:  { form: 'cess', meaning: 'đi', origin: 'Latin "cedere / cessus" (đi, nhường bước).', words: ['access', 'accessible', 'process', 'excess', 'recess', 'success'] },
+  pos:   { form: 'pos / pose', meaning: 'đặt, để', origin: 'Latin "ponere / positus" (đặt), sang tiếng Pháp thành "poser".', trap: 'Bẫy: "possible" (có thể) và "possess" (sở hữu) không thuộc gốc này. Cùng họ thật: position (vị trí).', words: ['compose', 'deposit', 'expose', 'oppose', 'propose'] },
   form:  { form: 'form', meaning: 'hình dạng', origin: 'Latin "forma" (hình dạng).', words: ['transform', 'inform'] },
   urb:   { form: 'urb', meaning: 'thành phố', origin: 'Latin "urbs" (thành phố).', words: ['urban', 'suburb'] },
   creas: { form: 'crease', meaning: 'lớn lên', origin: 'Latin "crescere" (lớn lên).', trap: 'Bẫy: "crease" đứng một mình là nếp nhăn, không liên quan.', words: ['increase', 'decrease'] },
@@ -418,6 +419,22 @@ const LIST = [
   m('survey', 'danh từ', 'cuộc khảo sát', ['The survey asked two hundred people.', 'Cuộc khảo sát hỏi hai trăm người.'], 'Cùng nguồn với supervisor: nhìn bao quát từ trên xuống.'),
   m('significant', 'tính từ', 'đáng kể, quan trọng', ['There was a significant change in prices.', 'Giá cả đã thay đổi đáng kể.'], 'Có chữ sign (dấu hiệu) bên trong: đủ lớn để thành một dấu hiệu.'),
   m('approximately', 'trạng từ', 'xấp xỉ, khoảng', ['Approximately half of the people agreed.', 'Khoảng một nửa số người đồng ý.'], 'Latin: ad (tới) + prope (gần): tới gần con số đó. Dùng thay about trong bài viết.'),
+  // --- Họ từ mit, cess, spect, pos (học sớm được ở Vườn từ) ---
+  w('admit', 'động từ', 'ad-MIT', [P('ad-', 'tới, vào'), R('mit', 'thả, gửi')], 'thả cho đi vào', 'cho vào; thừa nhận', ['They only admit guests with a ticket.', 'Họ chỉ cho khách có vé vào.'], 'Người gác cửa THẢ khách đi VÀO là cho vào. Thừa nhận cũng vậy: thôi chặn một sự thật ngoài cửa, cho nó bước vào.', { tip: 'Quá khứ gấp đôi chữ t: admitted. Danh từ: admission (sự cho vào, vé vào cửa).' }),
+  w('transmit', 'động từ', 'trans-MIT', [P('trans-', 'sang phía bên kia'), R('mit', 'thả, gửi')], 'gửi sang phía bên kia', 'truyền đi, lây truyền', ['Mosquitoes can transmit serious diseases.', 'Muỗi có thể truyền những bệnh nghiêm trọng.'], 'Gửi một thứ từ bên này SANG BÊN KIA: đài gửi sóng tới nhà bạn, muỗi gửi bệnh từ người này sang người khác.', { tip: 'Danh từ: transmission (sự truyền).' }),
+  w('remit', 'động từ', 're-MIT', [P('re-', 'trở lại'), R('mit', 'thả, gửi')], 'gửi trở lại', 'chuyển tiền (gửi về, trả tiền)', ['Many workers remit money to their families.', 'Nhiều người lao động gửi tiền về cho gia đình.'], 'Đi làm xa, lãnh lương xong GỬI tiền TRỞ LẠI quê nhà. Trả tiền hàng cho người bán cũng là gửi trở lại phần mình nợ.', { tip: 'Từ trang trọng, hay gặp ở ngân hàng. Danh từ remittance = kiều hối, tiền gửi về.' }),
+  w('submit', 'động từ', 'sub-MIT', [P('sub-', 'ở dưới'), R('mit', 'thả, gửi')], 'gửi xuống dưới tay ai', 'nộp, trình lên', ['Please submit your report by Friday.', 'Vui lòng nộp báo cáo trước thứ Sáu.'], 'Đặt hồ sơ XUỐNG DƯỚI tay người có quyền để họ xem xét. Làm vậy chính là nộp.', { tip: 'Nút Submit trên trang web = Gửi. Quá khứ: submitted.' }),
+  w('excess', 'danh từ / tính từ', 'ex-CESS', [P('ex-', 'ra ngoài'), R('cess', 'đi')], 'đi ra ngoài giới hạn', 'phần dư thừa, quá mức', ['You must pay for excess luggage.', 'Bạn phải trả tiền cho hành lý quá cân.'], 'Vali được 20 ký mà kim cân ĐI RA NGOÀI vạch 20. Phần vượt qua vạch đó là phần dư.', { tip: 'Dễ nhầm với access (tiếp cận): access nhấn đầu AC-cess, excess nhấn cuối ex-CESS.' }),
+  w('recess', 'danh từ', 'RE-cess', [P('re-', 'trở lại, lùi lại'), R('cess', 'đi')], 'đi lùi ra', 'giờ ra chơi, giờ tạm nghỉ', ['The children play outside at recess.', 'Bọn trẻ chơi bên ngoài vào giờ ra chơi.'], 'Đang học thì LÙI RA khỏi bàn một lát rồi mới quay lại. Khoảng tạm lui đó là giờ ra chơi.', { tip: 'Tòa án, quốc hội tạm nghỉ cũng gọi là recess.' }),
+  w('success', 'danh từ', 'suc-CESS', [P('suc-', 'gần kề, theo sau (sub-)'), R('cess', 'đi')], 'cái đi theo sau', 'sự thành công', ['Hard work is the key to success.', 'Chăm chỉ là chìa khóa của thành công.'], 'Ngày xưa từ này chỉ là kết quả ĐI THEO SAU một việc, tốt xấu gì cũng được. Dần dần chỉ còn dùng cho kết quả tốt: thành công.', { family: ['succeed (thành công, động từ)', 'successful (thành công, tính từ)'] }),
+  w('aspect', 'danh từ', 'AS-pect', [P('a-', 'tới (ad-)'), R('spect', 'nhìn')], 'chỗ mắt nhìn tới', 'khía cạnh, mặt', ['Price is only one aspect of the problem.', 'Giá chỉ là một khía cạnh của vấn đề.'], 'Cầm một món hàng xoay qua xoay lại, mỗi lần mắt NHÌN TỚI một mặt. Mỗi mặt như vậy là một khía cạnh.', { tip: 'Dùng rất nhiều trong IELTS Writing: one important aspect of…' }),
+  w('perspective', 'danh từ', 'per-SPEC-tive', [P('per-', 'xuyên qua'), R('spect', 'nhìn'), S('-ive', 'có tính …')], 'nhìn xuyên qua', 'góc nhìn, quan điểm', ['Travel gives you a new perspective on life.', 'Đi du lịch cho bạn một góc nhìn mới về cuộc sống.'], 'Mỗi người NHÌN đời XUYÊN QUA ô cửa sổ của riêng mình. Đứng ở ô cửa khác thì thấy cảnh khác: đó là góc nhìn.', { tip: 'Cụm hay dùng: from my perspective (theo góc nhìn của tôi).' }),
+  w('prospect', 'danh từ', 'PROS-pect', [P('pro-', 'về phía trước'), R('spect', 'nhìn')], 'nhìn về phía trước', 'triển vọng, viễn cảnh', ['The prospect of a new job is exciting.', 'Viễn cảnh có công việc mới thật hào hứng.'], 'NHÌN VỀ PHÍA TRƯỚC xem tương lai có gì. Điều tốt mình trông thấy ở đó là triển vọng.', { tip: 'Trong bán hàng, a prospect = khách hàng tiềm năng.' }),
+  w('compose', 'động từ', 'com-POSE', [P('com-', 'cùng, với nhau'), R('pose', 'đặt')], 'đặt lại với nhau', 'soạn, sáng tác', ['He can compose a song in one day.', 'Anh ấy có thể sáng tác một bài hát trong một ngày.'], 'ĐẶT các nốt nhạc, các câu chữ CÙNG NHAU cho thành bài. Đó là soạn, sáng tác.', { tip: 'be composed of = gồm có. Người soạn nhạc: composer.' }),
+  w('deposit', 'danh từ / động từ', 'de-POS-it', [P('de-', 'xuống'), R('posit', 'đặt')], 'đặt xuống', 'tiền đặt cọc; gửi tiền vào ngân hàng', ['The hotel asks for a small deposit.', 'Khách sạn yêu cầu một khoản đặt cọc nhỏ.'], 'ĐẶT tiền XUỐNG bàn trước để giữ chỗ là đặt cọc. Đặt tiền xuống quầy ngân hàng nhờ giữ hộ là gửi tiền.'),
+  w('expose', 'động từ', 'ex-POSE', [P('ex-', 'ra ngoài'), R('pose', 'đặt')], 'đặt ra ngoài', 'phơi ra, để lộ', ['Do not expose your skin to strong sun.', 'Đừng phơi da ra nắng gắt.'], 'Đồ đang cất kín mà ĐẶT RA NGOÀI thì nắng gió chạm tới, ai cũng thấy. Đó là phơi ra, để lộ.', { tip: 'Đi với to: expose something TO something.' }),
+  w('oppose', 'động từ', 'op-POSE', [P('op-', 'đối diện, chống (ob-)'), R('pose', 'đặt')], 'đặt mình ở phía đối diện', 'phản đối', ['Many people oppose the new tax.', 'Nhiều người phản đối loại thuế mới.'], 'Họp bàn mà ĐẶT ghế mình sang PHÍA ĐỐI DIỆN là không cùng phe. Không đồng ý như vậy là phản đối.', { family: ['opposite (đối diện, trái ngược)', 'opponent (đối thủ)'] }),
+  w('propose', 'động từ', 'pro-POSE', [P('pro-', 'ra trước'), R('pose', 'đặt')], 'đặt ra phía trước', 'đề xuất; cầu hôn', ['I propose a lower price.', 'Tôi đề xuất một mức giá thấp hơn.'], 'ĐẶT ý tưởng RA TRƯỚC mặt mọi người để xem xét là đề xuất. Đặt chiếc nhẫn ra trước mặt người yêu là cầu hôn.', { tip: 'Danh từ: proposal (bản đề xuất, lời cầu hôn).' }),
 ];
 
 export const WORDS3 = Object.fromEntries(LIST.map((x) => [x.word, x]));
@@ -459,4 +476,7 @@ export const TOPICS = [
     slightly steady stable average majority minority percentage proportion compare similarity
     a:-ence differ difference evidence r:dict predict prediction estimate underestimate fluctuate
     survey significant approximately`) },
+  { id: 'families', city: 'bali', name: 'Họ từ', icon: '🌳', ids: ids(`
+    admit transmit remit submit excess recess success aspect perspective prospect
+    r:pos compose deposit expose oppose propose`) },
 ];

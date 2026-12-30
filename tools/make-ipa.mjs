@@ -12,13 +12,15 @@ import { LEVELS } from '../js/translations.js';
 import { levelItems } from '../js/translate.js';
 import { LESSONS, lessonQs, answerOf } from '../js/grammar-logic.js';
 import { EXAMS } from '../js/ielts.js';
+import { PAIRS, pairQs } from '../js/word-groups.js';
+import { REFLEX, askOf, plain } from '../js/reflex.js';
 import { IPA } from '../js/ipa.js';
 
 const { dictionary } = await import(pathToFileURL(process.argv[2]));
 const V = { AA: 'ɑː', AE: 'æ', AH: 'ʌ', AO: 'ɔː', AW: 'aʊ', AY: 'aɪ', EH: 'e', ER: 'ɝː', EY: 'eɪ', IH: 'ɪ', IY: 'iː', OW: 'oʊ', OY: 'ɔɪ', UH: 'ʊ', UW: 'uː' };
 const C = { B: 'b', CH: 'tʃ', D: 'd', DH: 'ð', F: 'f', G: 'ɡ', HH: 'h', JH: 'dʒ', K: 'k', L: 'l', M: 'm', N: 'n', NG: 'ŋ', P: 'p', R: 'r', S: 's', SH: 'ʃ', T: 't', TH: 'θ', V: 'v', W: 'w', Y: 'j', Z: 'z', ZH: 'ʒ' };
 // Chỗ CMU ghi cách đọc khác thường, hoặc quy tắc chuyển bên dưới cho kết quả lạ
-const FIX = { read: 'riːd', arrives: 'əˈraɪvz', restaurant: 'ˈrestərɑːnt', history: 'ˈhɪstɚri', thirty: 'ˈθɝːti', thirteen: 'ˌθɝːˈtiːn', houses: 'ˈhaʊzəz', hers: 'hɝːz', accept: 'əkˈsept',
+const FIX = { aspect: 'ˈæspekt', remit: 'rɪˈmɪt', football: 'ˈfʊtbɑːl', tv: 'ˌtiːˈviː', anywhere: 'ˈeniwer', myself: 'maɪˈself', hanoi: 'hæˈnɔɪ', poor: 'pʊr', recess: 'ˈriːses', excess: 'ɪkˈses', prospect: 'ˈprɑːspekt', read: 'riːd', arrives: 'əˈraɪvz', restaurant: 'ˈrestərɑːnt', history: 'ˈhɪstɚri', thirty: 'ˈθɝːti', thirteen: 'ˌθɝːˈtiːn', houses: 'ˈhaʊzəz', hers: 'hɝːz', accept: 'əkˈsept',
   overhead: 'ˌoʊvɚˈhed', electronic: 'ɪˌlekˈtrɑːnɪk', imports: 'ɪmˈpɔːrts', included: 'ɪnˈkluːdɪd', investors: 'ɪnˈvestɚz', coworkers: 'ˈkoʊˌwɝːkɚz', vietnam: 'ˌviːetˈnɑːm', "lan's": '',
   include: 'ɪnˈkluːd', increase: 'ɪnˈkriːs', enjoy: 'ɪnˈdʒɔɪ', yours: 'jʊrz', received: 'rɪˈsiːvd', close: 'kloʊz', use: 'juːz', fastest: 'ˈfæstɪst', cheapest: 'ˈtʃiːpɪst', deposit: 'dɪˈpɑːzɪt',
   wind: 'wɪnd', arrive: 'əˈraɪv', arrived: 'əˈraɪvd', engineer: 'ˌendʒɪˈnɪr', increased: 'ɪnˈkriːst', decided: 'dɪˈsaɪdɪd', investing: 'ɪnˈvestɪŋ', invests: 'ɪnˈvests', crowded: 'ˈkraʊdɪd', nobody: 'ˈnoʊbɑːdi',
@@ -65,6 +67,7 @@ if (process.argv.includes('--check')) {
   const shop = [...Object.values(BUSINESSES).flat().flatMap((b) => [b.en, b.say[0]]), ...Object.values(SOUVENIRS).flat().flatMap((g) => [g.title, ...g.story.map((x) => x[0]), g.q[0], ...g.q[1]])];
   const trip = [...Object.values(SIGHTS).flat().map((x) => x.say[0]), ...Object.values(DISHES).flat().flatMap((d) => [d.desc[0], d.ask[0]])];
   const texts = [...shop, ...trip, ...Object.values(WORDS).flatMap((w) => [w.word, w.ex[0]]), ...READINGS.flatMap((r) => [r.title, ...r.text.map((t) => t[0]), ...r.q.flatMap((q) => [q[0], ...q[1]])]), ...LEVELS.flatMap(levelItems).map((x) => x.en),
+    ...PAIRS.flatMap((x) => [...x.rows.map((r) => r[3]), ...pairQs(x).map((q) => q.full)]), ...Object.values(REFLEX).flat().flatMap((r) => [plain(r), askOf(r)]),
     ...EXAMS.flatMap((e) => e.words.map((w) => w[0])),
     ...LESSONS.flatMap((L) => [...L.ex.map((x) => x[0]), ...L.slips.map((x) => x[1]), ...lessonQs(L).map(answerOf)])];
   // Từ của js/ielts-words.js lấy IPA từ chính js/ipa.js nên vẫn phải sinh

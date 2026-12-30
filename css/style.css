@@ -332,3 +332,18 @@ select.gminput { width: 100%; min-height: 52px; font: inherit; font-size: 16px; 
 .roadmap .road { margin-top: 12px; }
 .roadmap .road small { color: var(--muted, #64748b); }
 .roadmap .road .progress { margin-top: 6px; }
+
+/* Vườn từ, cặp dễ nhầm, game phản xạ */
+.branches { display: flex; flex-direction: column; gap: 10px; padding-left: 14px; border-left: 3px solid var(--green); }
+.branch { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--sh); text-align: left; font-size: 16px; }
+.branch::before { content: ''; position: absolute; left: -15px; top: 50%; width: 14px; border-top: 3px solid var(--green); }
+.branch .pic, .pr .pic { font-size: 24px; white-space: nowrap; }
+.b-main { flex: 1; min-width: 0; } .b-main b { display: block; font-size: 18px; } .b-main em { font-style: normal; color: var(--green-t); } .b-main small { font-size: 13px; color: var(--sub-d); }
+.b-vi { flex: 0 1 36%; text-align: right; font-size: 14px; color: var(--sub-d); }
+.pr { display: flex; align-items: center; gap: 10px; } .pr b { font-size: 18px; }
+.peek summary { min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--sub-d); font-size: 14px; cursor: pointer; }
+.slot .gap { width: 44px; height: 36px; border-bottom: 3px solid var(--line); }
+.slot.ok { border-color: var(--green); background: var(--green-l); } .slot.bad { border-color: var(--red); background: var(--red-l); }
+.hl.ask { border-bottom: 3px solid var(--green); }
+.left { text-align: left; }
+.slot .tile:disabled { opacity: 1; color: var(--text); }
